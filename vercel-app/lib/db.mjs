@@ -2,8 +2,7 @@
 import { cfg } from './env.mjs';
 import { gapi } from './google.mjs';
 import { JENIS_LIST } from './hitung.mjs';
-
-export const NAMA_FILE = 'Investasi DB';
+import { cariFile, pindah, SHEET } from './drive.mjs';
 
 const HDR = {
   Transaksi: ['ID', 'Tanggal', 'Jam', 'Tipe', 'Jenis', 'Kode / Nama', 'Nama Lengkap', 'Unit', 'Nominal (Rp)', 'Catatan'],
@@ -30,7 +29,7 @@ export const jamDari = (v) => {
 
 const BACA = {
   Transaksi: (r) => ({
-    id: teks(r[0]), tanggal: tanggalDari(r[1]), jam: jamDari(r[2]), tipe: r[3] === 'Jual' ? 'Jual' : 'Beli',
+    id: teks(r[0]), tanggal: tanggalDari(r[1]), jam: jamDari(r[2]), tipe: ['Jual', 'Dividen'].includes(r[3]) ? r[3] : 'Beli',
     jenis: teks(r[4]), kode: teks(r[5]), nama: teks(r[6]), unit: angka(r[7]), nominal: angka(r[8]), catatan: teks(r[9]),
   }),
   Aset: (r) => ({
@@ -67,7 +66,7 @@ export function buka(conn) {
       const [trx, aset, riw, info] = (await gapi(rt, base + '/values:batchGet?' + q)).valueRanges.map((v) => v.values || []);
       panjang.Aset = aset.length; panjang.Info = info.length;
       return {
-        transaksi: trx.map(BACA.Transaksi).filter((t) => t.kode && JENIS_LIST.includes(t.jenis)),
+        transaksi: trx.map(BACA.Transaksi).filter((t) => t.kode && (JENIS_LIST.includes(t.jenis) || t.tipe === 'Dividen')),
         aset: aset.map(BACA.Aset).filter((a) => a.kode),
         riwayat: riw.map(BACA.Riwayat).filter((h) => h.tanggal && h.total > 0),
         info: Object.fromEntries(info.filter((r) => r[0]).map((r) => [r[0], r[1]])),
@@ -118,36 +117,36 @@ export function buka(conn) {
   };
 }
 
-// Cari spreadsheet buatan aplikasi ini; kalau belum ada, buat. Mengembalikan ID.
-export async function siapkanSheet(rt) {
+// Pastikan spreadsheet punya semua tab + judul kolom. id kosong → cari/buat di folder parent.
+export async function siapkanTab(rt, { id = '', nama = '', parent = '', hdr }) {
   const c = cfg();
-  const q = `name='${NAMA_FILE}' and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false`;
-  const found = await gapi(rt, c.driveApi + '/files?' + new URLSearchParams({ q, fields: 'files(id)', orderBy: 'createdTime' }));
-  const tabs = Object.keys(HDR);
-
-  let id = found.files?.[0]?.id, ada = [];
+  const tabs = Object.keys(hdr);
+  if (!id && nama && parent) id = await cariFile(rt, { nama, mime: SHEET, parent });
+  let kurang = [];
   if (id) {
     const meta = await gapi(rt, c.sheetsApi + '/spreadsheets/' + id + '?fields=sheets.properties(sheetId,title)');
-    ada = meta.sheets.map((s) => s.properties.title);
+    const ada = meta.sheets.map((s) => s.properties.title);
+    kurang = tabs.filter((t) => !ada.includes(t));
   } else {
     const made = await gapi(rt, c.sheetsApi + '/spreadsheets', {
       method: 'POST',
       body: {
-        properties: { title: NAMA_FILE, timeZone: 'Asia/Jakarta' },
+        properties: { title: nama, timeZone: 'Asia/Jakarta' },
         sheets: tabs.map((title) => ({ properties: { title, gridProperties: { frozenRowCount: 1 } } })),
       },
     });
     id = made.spreadsheetId;
+    if (parent) await pindah(rt, id, parent);
   }
-
-  const kurang = found.files?.length ? tabs.filter((t) => !ada.includes(t)) : [];
   if (kurang.length) {
     await gapi(rt, c.sheetsApi + '/spreadsheets/' + id + ':batchUpdate', {
       method: 'POST', body: { requests: kurang.map((title) => ({ addSheet: { properties: { title, gridProperties: { frozenRowCount: 1 } } } })) },
     });
   }
   await gapi(rt, c.sheetsApi + '/spreadsheets/' + id + '/values:batchUpdate', {
-    method: 'POST', body: { valueInputOption: 'RAW', data: tabs.map((t) => ({ range: `${t}!A1`, values: [HDR[t]] })) },
+    method: 'POST', body: { valueInputOption: 'RAW', data: tabs.map((t) => ({ range: `${t}!A1`, values: [hdr[t]] })) },
   });
   return id;
 }
+
+export const siapkanSheet = (rt, id, parent) => siapkanTab(rt, { id, parent, nama: 'Portofolio', hdr: HDR });

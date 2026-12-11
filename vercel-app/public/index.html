@@ -6,26 +6,61 @@
 <meta name="theme-color" content="#ffffff">
 <meta name="robots" content="noindex">
 <title>Investasi</title>
-<link rel="icon" href="data:,">
+<link rel="icon" id="favicon" href="data:,">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 
-<main class="login" id="login" hidden>
+<main class="login" id="login" data-mode="masuk" hidden>
   <ul class="pamer">
     <li class="gelap"><b>Saham &amp; ETF</b><span>Indonesia dan Amerika</span></li>
     <li class="ungu"><b>Reksa dana</b><span>Pasar uang sampai saham</span></li>
     <li class="lime"><b>Obligasi</b><span>FR dan SBN ritel</span></li>
   </ul>
-  <h1>Semua investasimu, satu angka.</h1>
-  <p>Saham, ETF, reksa dana, dan obligasi. Datanya tersimpan di spreadsheet di Google Drive kamu sendiri.</p>
-  <a class="btn lime" href="/api/auth/login">Masuk dengan Google</a>
-  <div class="hint" id="loginHint" role="alert"></div>
+  <div class="isi-login">
+    <img class="logo" alt="Logo" hidden>
+    <h1 id="loginJudul">Semua investasimu, satu angka.</h1>
+    <div class="pesan" id="loginPesan" role="status"></div>
+
+    <form data-mode="masuk">
+      <a class="btn gelap" href="/api/auth/login">Masuk dengan Google</a>
+      <p class="atau">atau pakai akun</p>
+      <div class="f"><label for="mId">Username atau email</label><input id="mId" name="id" autocomplete="username" autocapitalize="none" required></div>
+      <div class="f"><label for="mSandi">Password</label><input id="mSandi" name="sandi" type="password" autocomplete="current-password" required></div>
+      <button class="btn lime" type="submit">Masuk</button>
+      <div class="tautan"><button type="button" data-mode-ke="daftar">Daftar akun</button><button type="button" data-mode-ke="lupa">Lupa password?</button></div>
+    </form>
+
+    <form data-mode="daftar" hidden>
+      <div class="f"><label for="dNama">Nama</label><input id="dNama" name="nama" autocomplete="name" required></div>
+      <div class="f"><label for="dUser">Username</label><input id="dUser" name="username" autocomplete="username" autocapitalize="none" required></div>
+      <div class="f"><label for="dEmail">Email</label><input id="dEmail" name="email" type="email" autocomplete="email" required></div>
+      <div class="f"><label for="dSandi">Password</label><input id="dSandi" name="sandi" type="password" autocomplete="new-password" required><small>Minimal 8 karakter, berisi huruf dan angka.</small></div>
+      <p class="catatan">Portofolio disimpan di Google Drive admin, dan admin bisa melihatnya.</p>
+      <button class="btn lime" type="submit">Daftar</button>
+      <div class="tautan"><button type="button" data-mode-ke="masuk">Sudah punya akun</button></div>
+    </form>
+
+    <form data-mode="lupa" hidden>
+      <p class="catatan">Isi email akunmu. Kami kirim link untuk membuat password baru.</p>
+      <div class="f"><label for="lEmail">Email</label><input id="lEmail" name="email" type="email" autocomplete="email" required></div>
+      <button class="btn lime" type="submit">Kirim link</button>
+      <div class="tautan"><button type="button" data-mode-ke="masuk">Kembali</button></div>
+    </form>
+
+    <form data-mode="reset" hidden>
+      <div class="f"><label for="rSandi">Password baru</label><input id="rSandi" name="sandi" type="password" autocomplete="new-password" required><small>Minimal 8 karakter, berisi huruf dan angka.</small></div>
+      <button class="btn lime" type="submit">Simpan password</button>
+      <div class="tautan"><button type="button" data-mode-ke="masuk">Kembali</button></div>
+    </form>
+    <div class="hint" id="loginHint" role="alert"></div>
+  </div>
 </main>
 
 <div id="app" hidden>
   <div class="garis-sinkron" aria-hidden="true"></div>
+  <div class="melihat" id="melihat" hidden><span></span><button type="button" data-act="kembaliSaya">Kembali ke punyaku</button></div>
   <main id="view"><div class="rangka"></div><div class="rangka pendek"></div><div class="rangka"></div></main>
   <nav id="nav" aria-label="Menu utama">
     <a href="#/" data-h="beranda" data-ikon="beranda"><span>Beranda</span></a>
@@ -84,13 +119,25 @@
   </form>
 </dialog>
 
-<!-- impor CSV -->
+<!-- impor file -->
 <dialog class="sheet" id="imporDlg" aria-labelledby="iJudul">
-  <div class="s-atas"><h3 id="iJudul">Impor CSV</h3><button type="button" class="bulat" data-close data-ikon="tutup" aria-label="Tutup"></button></div>
-  <p class="catatan">Di spreadsheet lama, buka tab Transaksi lalu pilih <b>File &gt; Download &gt; CSV</b>. Kalau menulis sendiri, pakai <a href="#" id="contohCsv">contoh CSV</a>.</p>
-  <label class="unggah"><input id="iFile" type="file" accept=".csv,text/csv" aria-label="File CSV"></label>
+  <div class="s-atas"><h3 id="iJudul">Impor riwayat</h3><button type="button" class="bulat" data-close data-ikon="tutup" aria-label="Tutup"></button></div>
+  <p class="catatan"><b>Bibit:</b> PDF Transaction History. <b>Pluang:</b> CSV Transaction History Report. Unggah ulang kapan saja, yang sudah ada dilewati. CSV sendiri: <a href="#" id="contohCsv">contoh</a>.</p>
+  <label class="unggah"><input id="iFile" type="file" accept=".pdf,.csv,application/pdf,text/csv" aria-label="File PDF atau CSV"></label>
   <div id="iHasil" class="catatan" role="status"></div>
+  <label class="centang" id="iMirip" hidden><input type="checkbox" id="iIkut"> Simpan juga yang mirip catatan manual</label>
   <button class="btn lime" type="button" id="iSave" disabled>Simpan</button>
+</dialog>
+
+<!-- logo -->
+<dialog class="sheet" id="logoDlg" aria-labelledby="gJudul">
+  <div class="s-atas"><h3 id="gJudul">Logo situs</h3><button type="button" class="bulat" data-close data-ikon="tutup" aria-label="Tutup"></button></div>
+  <div class="pratinjau-logo" id="logoPratinjau"></div>
+  <label class="unggah"><input id="logoFile" type="file" accept="image/png,image/webp,image/jpeg" aria-label="Gambar logo"></label>
+  <p class="catatan">Paling bagus persegi dengan latar transparan.</p>
+  <div class="hint" id="logoHint" role="alert"></div>
+  <button class="btn lime" type="button" id="logoSimpan" disabled>Simpan logo</button>
+  <button class="btn polos" type="button" id="logoHapus" hidden>Hapus logo</button>
 </dialog>
 
 <div class="toast" id="toast" popover="manual" role="status" hidden></div>

@@ -15,7 +15,8 @@ const hari = (n) => Array.from({ length: n }, (_, i) => Math.floor(Date.now() / 
 
 export async function startMock(port) {
   const sheets = new Map(); // id -> {title, tabs: Map(nama -> rows)}
-  const state = { email: 'saya@contoh.com', down: new Set(), kursDipanggil: 0 };
+  const state = { email: 'saya@contoh.com', down: new Set(), kursDipanggil: 0, mail: [] };
+  const files = new Map(); // id -> {name, mimeType, parents}
   let seq = 0;
 
   const parseRange = (a1) => {
@@ -43,6 +44,8 @@ export async function startMock(port) {
       res.end(typeof obj === 'string' ? obj : JSON.stringify(obj));
     };
 
+    if (path === '/mail') { state.mail.push(JSON.parse(raw)); return send(200, {}); }
+
     // ---- sumber harga ----
     const sumber = /^\/(yahoo|kurs|pasardana|phei|djppr)(?:\/(.*))?$/.exec(path);
     if (sumber) {
@@ -66,7 +69,7 @@ export async function startMock(port) {
           q.open.push(o); q.close.push(c); q.high.push(Math.max(o, c) * 1.012); q.low.push(Math.min(o, c) * 0.988);
         }
         return send(200, { chart: { result: [{
-          meta: { regularMarketPrice: p, regularMarketTime: 1796894002, longName: 'Contoh ' + sisa, fullExchangeName: 'Jakarta', regularMarketChangePercent: 2.55, regularMarketDayLow: p * 0.98, regularMarketDayHigh: p * 1.01, fiftyTwoWeekLow: p * 0.7, fiftyTwoWeekHigh: p * 1.35, regularMarketVolume: 93600300 },
+          meta: { instrumentType: /^(QQQ|QQQM|SPY|VOO|VTI|VEA|SOXX)$/.test(sisa) ? 'ETF' : 'EQUITY', regularMarketPrice: p, regularMarketTime: 1796894002, longName: 'Contoh ' + sisa, fullExchangeName: 'Jakarta', regularMarketChangePercent: 2.55, regularMarketDayLow: p * 0.98, regularMarketDayHigh: p * 1.01, fiftyTwoWeekLow: p * 0.7, fiftyTwoWeekHigh: p * 1.35, regularMarketVolume: 93600300 },
           timestamp: hari(n), indicators: { quote: [q] },
         }] } });
       }
@@ -82,23 +85,51 @@ export async function startMock(port) {
     // ---- Google ----
     if (path === '/auth') {
       const red = new URL(u.searchParams.get('redirect_uri'));
-      red.searchParams.set('code', 'good:' + state.email);
+      const drive = /drive\.file/.test(u.searchParams.get('scope'));
+      red.searchParams.set('code', (drive ? 'drive:' : 'id:') + state.email);
       red.searchParams.set('state', u.searchParams.get('state'));
       res.writeHead(302, { location: red.toString() }); return res.end();
     }
     if (path === '/token') {
       const p = new URLSearchParams(raw);
       if (p.get('grant_type') !== 'authorization_code') return send(200, { access_token: 'at', expires_in: 3600 });
-      const email = p.get('code').slice(5);
+      const [jenis, email] = p.get('code').split(':');
+      const drive = jenis === 'drive';
       const idt = 'x.' + Buffer.from(JSON.stringify({ email, email_verified: true })).toString('base64url') + '.y';
-      return send(200, { access_token: 'at', refresh_token: 'rt-' + email, id_token: idt, expires_in: 3600, scope: 'openid email https://www.googleapis.com/auth/drive.file' });
+      return send(200, { access_token: 'at', ...(drive ? { refresh_token: 'rt-' + email } : {}), id_token: idt, expires_in: 3600, scope: 'openid email' + (drive ? ' https://www.googleapis.com/auth/drive.file' : '') });
     }
     if (req.headers.authorization !== 'Bearer at') return send(401, {});
+    if (path === '/upload/files') {
+      const meta = JSON.parse(/\r\n\r\n(\{.*?\})\r\n/.exec(raw)[1]);
+      const id = 'file' + (++seq);
+      files.set(id, { ...meta, mimeType: 'upload' });
+      return send(200, { id });
+    }
     const body = raw ? JSON.parse(raw) : null;
-    if (path === '/drive/files') return send(200, { files: [...sheets.keys()].map((id) => ({ id })) });
+    if (path === '/drive/files' && req.method === 'GET') {
+      const q = u.searchParams.get('q'), ambil = (re) => re.exec(q)?.[1];
+      const nama = ambil(/name='((?:[^'\\]|\\.)*)'/), mime = ambil(/mimeType='([^']*)'/), induk = ambil(/'([^']*)' in parents/);
+      return send(200, { files: [...files].filter(([, f]) => f.name === nama && (!mime || f.mimeType === mime) && (!induk || f.parents.includes(induk))).map(([id]) => ({ id })) });
+    }
+    if (path === '/drive/files') {
+      const id = 'folder' + (++seq);
+      files.set(id, body);
+      return send(200, { id });
+    }
+    const df = /^\/drive\/files\/([^/]+)$/.exec(path);
+    if (df) {
+      const f = files.get(df[1]);
+      if (!f) return send(404, {});
+      if (req.method === 'PATCH') {
+        if (body.name) f.name = body.name;
+        if (u.searchParams.get('addParents')) f.parents = [u.searchParams.get('addParents')];
+      }
+      return send(200, { id: df[1], parents: f.parents });
+    }
     if (path === '/sheets/spreadsheets') {
       const id = 'sheet' + (++seq);
       sheets.set(id, { tabs: new Map(body.sheets.map((s) => [s.properties.title, []])) });
+      files.set(id, { name: body.properties.title, mimeType: 'application/vnd.google-apps.spreadsheet', parents: ['root'] });
       return send(200, { spreadsheetId: id });
     }
     const m = /^\/sheets\/spreadsheets\/([^/:]+)(.*)$/.exec(path);
@@ -127,13 +158,13 @@ export async function startMock(port) {
 
   await new Promise((r) => server.listen(port, r));
   const url = 'http://127.0.0.1:' + server.address().port;
-  return { url, state, sheets, close: () => server.close() };
+  return { url, state, sheets, files, close: () => server.close() };
 }
 
 // Environment yang mengarahkan aplikasi ke tiruan di atas.
 export const envMock = (url) => ({
   GOOGLE_CLIENT_ID: 'dev', GOOGLE_CLIENT_SECRET: 'dev', SESSION_SECRET: 'rahasia-lokal-minimal-16', CRON_SECRET: 'cron-lokal',
-  ALLOWED_EMAILS: 'saya@contoh.com', EXCHANGERATE_API_KEY: 'dev',
+  ADMIN_EMAILS: 'saya@contoh.com', MAIL_TEST_URL: url + '/mail', GOOGLE_UPLOAD_API: url + '/upload', EXCHANGERATE_API_KEY: 'dev',
   GOOGLE_AUTH_URL: url + '/auth', GOOGLE_TOKEN_URL: url + '/token', GOOGLE_DRIVE_API: url + '/drive', GOOGLE_SHEETS_API: url + '/sheets',
   YAHOO_URL: url + '/yahoo', KURS_URL: url + '/kurs', PASARDANA_URL: url + '/pasardana', PASARDANA_SNAPSHOT_URL: url + '/pasardana/snapshot', PHEI_URL: url + '/phei', DJPPR_URL: url + '/djppr',
 });

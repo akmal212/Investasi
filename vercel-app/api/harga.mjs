@@ -1,6 +1,6 @@
 // Perbarui harga, atau ubah info satu aset (harga manual, tautan reksa dana, kupon, jatuh tempo).
 import { wrap, json, readJson, galat } from '../lib/http.mjs';
-import { wajibLogin } from '../lib/auth.mjs';
+import { wajibLogin } from '../lib/sesi.mjs';
 import { bukaDb } from '../lib/koneksi.mjs';
 import { gabungAset, isObligasi, tanggalValid, waktuJakarta } from '../lib/hitung.mjs';
 import { perbaruiHarga, snapshot } from '../lib/perbarui.mjs';
@@ -36,9 +36,9 @@ async function ubahAset(db, body) {
 }
 
 export const POST = wrap(async (req) => {
-  const email = wajibLogin(req);
+  const user = await wajibLogin(req);
   const body = await readJson(req, 4096);
-  const db = await bukaDb(email);
+  const db = await bukaDb(user);
 
   if (body.aksi === 'aset') {
     await ubahAset(db, body);

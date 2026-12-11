@@ -2,10 +2,14 @@
 import { $, $$, esc, num, rp, plus, pct, arah, tgl, hargaText, isObligasi, WARNA, ikon, api, toast, pasangSheet, pasangSaatKeluar, transisi } from './ui.js';
 import { gambar, riwayat, punyaGrafik, isiMini } from './grafik.js';
 import { pasangForm, bukaTransaksi, bukaAtur, bukaImpor } from './form.js';
+import { pasangMasuk, modeMasuk, bacaPengalihan } from './masuk.js';
+import { isiAnggota, aksiAnggota, tampilkanLogo, bukaLogo, pasangLogo } from './admin.js';
 
 const SIMPAN = 'inv_data';
 let DATA = null, saring = 'Semua', saringTrx = 'Semua', periode = '3 bln', rentang = '3mo';
 const tertunda = new Map();   // transaksi yang dihapus tapi masih bisa dibatalkan
+let lihat = '';               // admin sedang melihat portofolio anggota ini (hanya baca)
+let sedangReset = false;
 
 const rute = () => {
   const [h, ...sisa] = location.hash.replace(/^#\/?/, '').split('/');
@@ -20,16 +24,16 @@ function keLogin(pesan) {
   $$('dialog[open]').forEach((d) => d.close());
   $('#app').hidden = true;
   $('#login').hidden = false;
-  $('#loginHint').textContent = new URLSearchParams(location.search).get('galat') || (DATA ? pesan : '') || '';
-  DATA = null;
+  if (DATA) modeMasuk('masuk', '', pesan);   // sesi habis di tengah pemakaian
+  DATA = null; lihat = '';
 }
 pasangSaatKeluar(keLogin);
 
 async function muat() {
   document.body.classList.add('sinkron');
   try {
-    DATA = await api('/api/data');
-    try { localStorage.setItem(SIMPAN, JSON.stringify(DATA)); } catch { }
+    DATA = await api('/api/data' + (lihat ? '?user=' + encodeURIComponent(lihat) : ''));
+    if (!DATA.lihat) try { localStorage.setItem(SIMPAN, JSON.stringify(DATA)); } catch { }
     $('#login').hidden = true; $('#app').hidden = false;
     render();
   } catch (e) {
@@ -44,7 +48,7 @@ async function muat() {
 
 let memperbarui = false;
 async function perbaruiHarga() {
-  if (memperbarui) return;
+  if (memperbarui || lihat) return;
   memperbarui = true; document.body.classList.add('harga');
   try {
     const r = await api('/api/harga', { aksi: 'perbarui' });
@@ -87,7 +91,7 @@ const barisAset = (a) => `<a class="baris" href="#/aset/${encodeURIComponent(a.k
   ${monogram(a)}
   <span class="tengah"><b>${esc(a.kode)}</b><small>${esc(a.nama !== a.kode ? a.nama : a.jenis)}</small></span>
   <span class="mini" data-mini="${esc(a.kode)}">${isObligasi(a.jenis) && a.kupon !== null ? `<em>${num(a.kupon)}%</em>` : ''}</span>
-  <span class="kanan"><b>${rp(a.nilai)}</b>${a.noPrice ? '<small class="peringatan">isi harga</small>' : `<small class="${arah(a.pl)}">${pct(a.plPct)}</small>`}</span>
+  <span class="kanan"><b>${rp(a.nilai)}</b>${a.noPrice ? `<small class="peringatan">${a.jenis === 'Obligasi FR' ? 'isi harga' : a.jenis === 'Reksa Dana' ? 'perlu ditautkan' : 'belum ada harga'}</small>` : `<small class="${arah(a.pl)}">${pct(a.plPct)}</small>`}</span>
 </a>`;
 
 const chips = (aksi, pilihan, aktif) => `<div class="chips" role="group">${pilihan.map((p) => `<button type="button" class="chip" data-act="${aksi}" data-v="${esc(p)}" aria-pressed="${p === aktif}">${esc(p)}</button>`).join('')}</div>`;
@@ -95,11 +99,14 @@ const chips = (aksi, pilihan, aktif) => `<div class="chips" role="group">${pilih
 const kepala = (judul, kanan = '') => `<header class="kepala"><h1>${esc(judul)}</h1>${kanan}</header>`;
 const kosong = (pesan, tombol = '') => `<div class="kosong"><p>${pesan}</p>${tombol}</div>`;
 
+const IKON_TIPE = { Beli: ['beli', 'beli'], Jual: ['jual', 'jual'], Dividen: ['dividen', 'masuk'] };
+const jumlahTrx = (t) => t.tipe === 'Dividen' ? 'pemasukan' : isObligasi(t.jenis) ? 'nominal ' + num(t.unit) : num(t.unit) + (t.jenis === 'Reksa Dana' ? ' unit' : ' lembar');
 const barisTrx = (t) => `<button type="button" class="baris trx" data-act="ubah" data-id="${esc(t.id)}">
-  <span class="mono ${t.tipe === 'Jual' ? 'jual' : 'beli'}">${ikon(t.tipe === 'Jual' ? 'jual' : 'beli')}</span>
+  <span class="mono ${IKON_TIPE[t.tipe][1]}">${ikon(IKON_TIPE[t.tipe][0])}</span>
   <span class="tengah"><b>${esc(t.kode)}</b><small>${esc(`${t.tipe} · ${tgl(t.tanggal, { day: 'numeric', month: 'short' })} ${t.jam}`)}</small></span>
-  <span class="kanan"><b>${rp(t.nominal)}</b><small>${isObligasi(t.jenis) ? 'nominal ' + num(t.unit) : num(t.unit) + (t.jenis === 'Reksa Dana' ? ' unit' : ' lembar')}</small></span>
+  <span class="kanan"><b>${rp(t.nominal)}</b><small>${jumlahTrx(t)}</small></span>
 </button>`;
+const totalDividen = (list) => jumlah(list.filter((t) => t.tipe === 'Dividen'), 'nominal');
 
 // ---------- halaman ----------
 function beranda() {
@@ -108,11 +115,11 @@ function beranda() {
   const ada = Object.keys(klass());
   if (saring !== 'Semua' && !ada.includes(saring)) saring = 'Semua';
   const list = DATA.assets.filter((a) => saring === 'Semua' || a.klass === saring).sort((a, b) => b.nilai - a.nilai);
-  const nama = DATA.email.split('@')[0];
+  const nama = DATA.lihat?.nama || DATA.nama || DATA.email;
 
   return `
   <header class="kepala sapa">
-    <span class="avatar">${esc(nama[0].toUpperCase())}</span>
+    ${document.documentElement.dataset.logo ? `<img class="logo" src="${esc(document.documentElement.dataset.logo)}" alt="Logo">` : `<span class="avatar">${esc(nama[0].toUpperCase())}</span>`}
     <span class="tengah"><small>Halo,</small><b>${esc(nama)}</b></span>
     <button type="button" class="bulat gelap" data-act="segar" aria-label="Perbarui harga">${ikon('segar')}</button>
   </header>
@@ -174,6 +181,8 @@ function portofolio() {
     <section>
       <div class="judul"><h2>Alokasi</h2></div>
       ${alokasi()}
+      ${totalDividen(transaksi()) ? `<div class="judul"><h2>Pemasukan</h2></div>
+      <div class="harga-kartu"><div><small>Dividen &amp; yield diterima</small><b>${rp(totalDividen(transaksi()))}</b></div></div>` : ''}
     </section>
   </div>`;
 }
@@ -182,7 +191,7 @@ function halamanTransaksi() {
   const list = transaksi().filter((t) => saringTrx === 'Semua' || t.tipe === saringTrx);
   let bulan = '';
   return `${kepala('Transaksi', `<button type="button" class="bulat gelap" data-act="beli" aria-label="Transaksi baru">${ikon('beli')}</button>`)}
-  ${chips('saringTrx', ['Semua', 'Beli', 'Jual'], saringTrx)}
+  ${chips('saringTrx', ['Semua', 'Beli', 'Jual', 'Dividen'], saringTrx)}
   <div class="daftar">${list.map((t) => {
     const b = tgl(t.tanggal, { month: 'long', year: 'numeric' });
     const judul = b !== bulan ? `<h3 class="bulan">${esc(bulan = b)}</h3>` : '';
@@ -195,12 +204,18 @@ function lainnya() {
   const item = (act, i, teks, ket) => `<button type="button" class="baris" data-act="${act}"><span class="mono polos">${ikon(i)}</span><span class="tengah"><b>${teks}</b><small>${ket}</small></span></button>`;
   return `${kepala('Lainnya')}
   <div class="daftar">
-    ${item('impor', 'impor', 'Impor CSV', 'Pindahkan data lama sekaligus')}
-    <a class="baris" href="${esc(DATA.sheetUrl)}" target="_blank" rel="noopener"><span class="mono polos">${ikon('sheet')}</span><span class="tengah"><b>Buka spreadsheet</b><small>Investasi DB di Google Drive</small></span></a>
+    ${DATA.lihat ? '' : item('impor', 'impor', 'Impor riwayat', 'Bibit (PDF), Pluang (CSV)')}
+    ${DATA.admin ? item('anggota', 'anggota', 'Anggota', 'Siapa saja yang punya akun') + item('logo', 'logo', 'Logo situs', 'Ganti logo di halaman masuk dan beranda') : ''}
+    ${DATA.sheetUrl && !DATA.lihat ? `<a class="baris" href="${esc(DATA.sheetUrl)}" target="_blank" rel="noopener"><span class="mono polos">${ikon('sheet')}</span><span class="tengah"><b>Buka spreadsheet</b><small>Folder Investasi di Google Drive</small></span></a>` : ''}
     ${item('tema', 'tema', gelap ? 'Tema terang' : 'Tema gelap', 'Ganti warna tampilan')}
-    ${item('muat', 'segar', 'Muat ulang', 'Ambil data terbaru dari spreadsheet')}
+    ${item('muat', 'segar', 'Muat ulang', 'Ambil data terbaru')}
     ${item('keluar', 'keluar', 'Keluar', esc(DATA.email))}
   </div>`;
+}
+
+function halamanAnggota() {
+  if (!DATA.admin) return beranda();
+  return `${kepala('Anggota')}<div class="daftar" id="dAnggota"><div class="rangka pendek"></div></div>`;
 }
 
 function detail(kode) {
@@ -254,6 +269,7 @@ function detail(kode) {
         ${ubin('Untung / rugi', plus(a.pl), arah(a.pl))}
         ${ubin(bond ? 'Nilai nominal' : 'Dipegang', bond ? rp(a.unit) : num(a.unit) + (rd ? ' unit' : ' lembar'))}
         ${ubin(bond ? 'Harga beli' : 'Harga beli rata-rata', bond ? num(rata * 100, 2) + '%' : rp(rata))}
+        ${totalDividen(punya) ? ubin('Dividen diterima', rp(totalDividen(punya)), 'naik') : ''}
         ${!bond && punyaGrafik(a) ? ubin(rd ? 'Terendah 1 tahun' : 'Rentang hari ini', '–', '', 'u1') + ubin(rd ? 'Tertinggi 1 tahun' : 'Rentang 1 tahun', '–', '', 'u2') : ''}
       </div>
       <dl class="info" id="dInfo">
@@ -298,18 +314,22 @@ async function isiDetail(a) {
   }
 }
 
-const HALAMAN = { beranda, portofolio, transaksi: halamanTransaksi, lainnya };
+const HALAMAN = { beranda, portofolio, transaksi: halamanTransaksi, lainnya, anggota: halamanAnggota };
 
 function render() {
-  if (!DATA) return;
+  if (!DATA || sedangReset) return;
+  document.body.classList.toggle('hanya-baca', !!DATA.lihat);
+  $('#melihat').hidden = !DATA.lihat;
+  if (DATA.lihat) $('#melihat span').textContent = 'Portofolio ' + DATA.lihat.nama;
   const { h, arg } = rute();
   const halaman = h === 'aset' ? 'detail' : HALAMAN[h] ? h : 'beranda';
   $('#view').innerHTML = halaman === 'detail' ? detail(arg) : HALAMAN[halaman]();
   document.body.dataset.halaman = halaman;
-  $$('#nav a').forEach((x) => x.toggleAttribute('aria-current', x.dataset.h === halaman));
+  $$('#nav a').forEach((x) => x.toggleAttribute('aria-current', x.dataset.h === (halaman === 'anggota' ? 'lainnya' : halaman)));
   if (halaman === 'beranda') isiMini($('#view'), DATA.assets);
   if (halaman === 'portofolio' && DATA.history.length > 1) gambar($('#gPorto'), titikPeriode());
   if (halaman === 'detail') isiDetail(asetRute());
+  if (halaman === 'anggota' && DATA.admin) isiAnggota();
 }
 
 addEventListener('hashchange', () => transisi(() => { render(); scrollTo(0, 0); }));
@@ -323,6 +343,13 @@ addEventListener('resize', () => {
 });
 
 // ---------- aksi ----------
+// Pindah antara portofolio sendiri dan milik anggota.
+async function ganti(id) {
+  lihat = id; saring = 'Semua'; saringTrx = 'Semua';
+  location.hash = '#/';
+  await muat();
+}
+
 function setTema(t) {
   document.documentElement.dataset.theme = t;
   $('meta[name=theme-color]').content = t === 'dark' ? '#100f16' : '#ffffff';
@@ -330,6 +357,7 @@ function setTema(t) {
 
 // Di halaman detail, Beli/Jual langsung terisi asetnya.
 function mulai(tipe) {
+  if (lihat) return;
   const a = rute().h === 'aset' && asetRute();
   bukaTransaksi(a ? { tipe, jenis: a.jenis, kode: a.kode } : { tipe });
 }
@@ -342,9 +370,18 @@ const AKSI = {
   muat,
   ubah: (el) => {
     const t = transaksi().find((x) => x.id === el.dataset.id);
-    if (t?.id) bukaTransaksi(t); else toast('Baris tanpa ID: ubah di spreadsheet.');
+    if (lihat) return;
+    if (!t?.id) return toast('Baris tanpa ID: ubah di spreadsheet.');
+    if (t.tipe === 'Dividen') toast(`Dividen ${t.kode} ${rp(t.nominal)}`, { label: 'Hapus', fn: () => hapusTransaksi(t) });
+    else bukaTransaksi(t);
   },
-  atur: () => bukaAtur(asetRute()),
+  atur: () => !lihat && bukaAtur(asetRute()),
+  anggota: () => { location.hash = '#/anggota'; },
+  logo: bukaLogo,
+  lihat: (el) => ganti(el.dataset.id),
+  kembaliSaya: () => ganti(''),
+  resetAkun: (el) => aksiAnggota({ aksi: 'reset', id: el.dataset.id }),
+  statusAkun: (el) => aksiAnggota({ aksi: 'status', id: el.dataset.id, status: el.dataset.v }),
   saring: (el) => { saring = el.dataset.v; render(); },
   saringTrx: (el) => { saringTrx = el.dataset.v; render(); },
   periode: (el) => { periode = el.dataset.v; render(); },
@@ -361,6 +398,7 @@ const AKSI = {
     render();
   },
   keluar: async () => {
+    lihat = '';
     try { await api('/api/auth/logout', {}); keLogin(''); location.href = '/'; }
     catch (e) { toast(e.message); }
   },
@@ -379,7 +417,20 @@ $$('dialog').forEach(pasangSheet);
 $$('[data-ikon]').forEach((el) => el.insertAdjacentHTML('afterbegin', ikon(el.dataset.ikon)));
 pasangForm({ data: () => DATA, muatUlang: muat, hapusTransaksi, perbaruiHarga });
 
-// Tampilkan data terakhir dulu, lalu segarkan di belakang layar.
-try { DATA = JSON.parse(localStorage.getItem(SIMPAN)); } catch { }
-if (DATA) { $('#app').hidden = false; render(); }
-muat();
+pasangLogo();
+pasangMasuk(async () => { await muat(); location.hash = '#/'; });
+addEventListener('hashchange', () => {
+  // link reset password dibuka saat aplikasi sudah terbuka
+  if (location.hash.startsWith('#/reset/')) { sedangReset = true; $('#app').hidden = true; $('#login').hidden = false; modeMasuk('reset'); }
+  else sedangReset = false;
+});
+tampilkanLogo();
+
+sedangReset = bacaPengalihan();
+if (sedangReset) $('#login').hidden = false;
+else {
+  // Tampilkan data terakhir dulu, lalu segarkan di belakang layar.
+  try { DATA = JSON.parse(localStorage.getItem(SIMPAN)); } catch { }
+  if (DATA) { $('#app').hidden = false; render(); }
+  muat();
+}

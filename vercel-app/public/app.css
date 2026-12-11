@@ -206,12 +206,22 @@ details summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--redup)
 .rangka.pendek{height:80px}
 @keyframes denyut{to{opacity:.45}}
 
-.login{min-height:100dvh;max-width:480px;margin:0 auto;display:flex;flex-direction:column;justify-content:center;gap:18px;padding:32px 24px;background:var(--bg)}
-.login h1{font-size:clamp(38px,12vw,54px);font-weight:700;letter-spacing:-.045em;line-height:1}
-.login p{color:var(--redup);font-size:17px}
-.pamer{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}
-.pamer li{border-radius:28px;padding:18px;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;min-height:128px;animation:naik-masuk .5s cubic-bezier(.2,.8,.2,1) both}
-.pamer li:first-child{grid-column:1/-1;min-height:150px}
+.login{min-height:100dvh;max-width:480px;margin:0 auto;display:flex;flex-direction:column;justify-content:center;padding:32px 24px;background:var(--bg)}
+.isi-login{display:flex;flex-direction:column;gap:14px}
+.login h1{font-size:clamp(34px,10vw,46px);font-weight:700;letter-spacing:-.045em;line-height:1}
+.login form{display:flex;flex-direction:column}
+.login form .catatan{margin:0 4px 10px}
+.login form>.btn[type=submit]{margin-top:2px}
+.atau{text-align:center;font-size:14px;color:var(--redup);margin:12px 0}
+.tautan{display:flex;justify-content:space-between;gap:12px;margin-top:6px}
+.tautan button{min-height:44px;font-size:14px;font-weight:600;color:var(--naik);padding:0 4px}
+.pesan{background:var(--lime);color:#16141f;border-radius:18px;padding:12px 16px;font-size:14px;font-weight:600}
+.pesan:empty{display:none}
+img.logo{width:56px;height:56px;object-fit:contain;flex:none}
+.sapa img.logo{width:46px;height:46px}
+.pamer{display:none}
+.pamer li{border-radius:28px;padding:18px;display:flex;flex-direction:column;justify-content:flex-end;gap:4px;min-height:140px;animation:naik-masuk .5s cubic-bezier(.2,.8,.2,1) both}
+.pamer li:first-child{grid-column:1/-1;min-height:180px}
 .pamer li:nth-child(2){animation-delay:.08s}.pamer li:nth-child(3){animation-delay:.16s}
 .pamer b{font-size:22px;font-weight:600;letter-spacing:-.03em;line-height:1.15}
 .pamer span{font-size:14px;opacity:.8}
@@ -220,6 +230,23 @@ details summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--redup)
 .gelap-kartu .chips .chip{padding:8px 12px}
 .baris .tengah b{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-height:1.25}
 
+/* anggota, mode baca, logo, impor */
+.mono.masuk{background:#0f9d6e;color:#fff}
+.orang{background:var(--kartu);border-radius:20px;padding:12px}
+.o-atas{display:flex;gap:12px;align-items:flex-start}
+.o-atas b{font-size:15px;overflow-wrap:anywhere}
+.o-atas small{font-size:13px;color:var(--redup);overflow-wrap:anywhere}
+.o-aksi{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.o-aksi .chip{background:var(--bg)}
+.melihat{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--lime);color:#16141f;border-radius:18px;padding:6px 8px 6px 16px;margin-bottom:12px;font-size:14px;font-weight:600}
+.melihat span{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.melihat button{flex:none;background:#16141f;color:#fff;border-radius:99px;min-height:40px;padding:0 14px;font-size:13px;font-weight:600;white-space:nowrap}
+.hanya-baca .aksi,.hanya-baca .dua-tombol,.hanya-baca [data-act=atur],.hanya-baca [data-act=segar],.hanya-baca .kepala [data-act=beli],.hanya-baca .kosong .btn,.hanya-baca .gelap-kartu .btn{display:none}
+.pratinjau-logo{width:120px;height:120px;margin:0 auto 12px;border-radius:24px;background:var(--kartu);display:grid;place-items:center;overflow:hidden}
+.pratinjau-logo img{max-width:100%;max-height:100%;object-fit:contain}
+.centang{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;margin-bottom:8px}
+.centang input{width:20px;height:20px;accent-color:var(--ungu)}
+
 @media(min-width:600px){
   html{background:var(--latar)}
   #app{margin:24px auto;min-height:calc(100dvh - 48px);border-radius:36px;padding:24px 24px 110px}
@@ -227,6 +254,8 @@ details summary{cursor:pointer;font-size:14px;font-weight:600;color:var(--redup)
   .login{min-height:calc(100dvh - 48px);margin:24px auto;border-radius:36px}
 }
 @media(min-width:900px){
+  .login{max-width:980px;display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center}
+  .pamer{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:8px}
   #app{max-width:980px}
   .dua{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
   .dua>*>.judul:first-child{margin-top:4px}

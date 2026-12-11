@@ -22,6 +22,14 @@ export async function hargaYahoo(symbol) {
   return { harga: m.regularMarketPrice, tanggal: isoDariUnix(m.regularMarketTime) };
 }
 
+// Pluang tidak membedakan ETF dan saham; tanyakan ke Yahoo.
+export async function jenisUs(kode) {
+  try {
+    const j = await (await ambil(cfg().yahooUrl + '/' + encodeURIComponent(kode.replace(/\./g, '-')) + '?range=1d&interval=1d', 'Yahoo ' + kode)).json();
+    return j?.chart?.result?.[0]?.meta?.instrumentType === 'ETF' ? 'ETF' : 'Saham US';
+  } catch { return 'Saham US'; }
+}
+
 // Data lilin + ringkasan untuk halaman detail. rentang: 1mo | 3mo | 1y
 export async function riwayatYahoo(symbol, rentang) {
   const interval = rentang === '1y' ? '1wk' : '1d';

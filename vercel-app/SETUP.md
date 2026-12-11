@@ -1,6 +1,6 @@
 # Investasi: panduan pasang (Vercel + Google Sheets)
 
-Catatan portofolio pribadi. Transaksi dan harga disimpan di spreadsheet **Investasi DB** di Google Drive kamu. Harga diperbarui otomatis sekali sehari (sekitar 19.00 WIB) dan kapan saja lewat tombol perbarui.
+Catatan portofolio. Semua data disimpan di folder **Investasi** di Google Drive admin. Harga diperbarui otomatis sekali sehari (sekitar 19.00 WIB) dan kapan saja lewat tombol perbarui.
 
 Ganti `NAMA-SITUS` di panduan ini dengan alamat Vercel kamu.
 
@@ -35,11 +35,15 @@ Lalu di dashboard Vercel, di project yang baru dibuat:
 |---|---|
 | `GOOGLE_CLIENT_ID` | dari langkah 1 |
 | `GOOGLE_CLIENT_SECRET` | dari langkah 1 |
-| `ALLOWED_EMAILS` | email Google yang boleh masuk |
+| `ADMIN_EMAILS` | email Google admin (`ALLOWED_EMAILS` lama masih dibaca) |
+| `SMTP_USER` | alamat Gmail pengirim email |
+| `SMTP_PASS` | App Password Gmail itu (lihat di bawah) |
 | `SESSION_SECRET` | teks acak (perintah di bawah) |
 | `CRON_SECRET` | teks acak lain |
 | `EXCHANGERATE_API_KEY` | dari dashboard exchangerate-api |
 | `PUBLIC_URL` | `https://NAMA-SITUS.vercel.app` |
+
+**App Password Gmail** (untuk link verifikasi dan lupa password): aktifkan **Verifikasi 2 Langkah** di https://myaccount.google.com/security, lalu buka https://myaccount.google.com/apppasswords, buat satu untuk "Investasi", salin 16 hurufnya ke `SMTP_PASS`. Tanpa ini, daftar dan lupa password nonaktif; masuk dengan Google tetap jalan.
 
 Teks acak bisa dibuat dengan:
 
@@ -65,12 +69,31 @@ Semua baris harus `"ok": true`. Kalau ada yang `false`, sumber itu kemungkinan m
 
 ## 4. Mulai pakai
 
-1. Buka situsnya, **Masuk dengan Google**. Kalau muncul "Google hasn't verified this app", klik **Advanced > Go to Investasi**. Itu wajar untuk aplikasi pribadi.
-2. Pindahkan data lama: di spreadsheet Apps Script buka tab **Transaksi**, **File > Download > CSV**, lalu di aplikasi pilih tombol **Impor** di Beranda (atau **Lainnya > Impor CSV**).
-3. Setelah impor:
-   - Reksa dana yang namanya tidak cocok persis akan minta ditautkan: buka asetnya, tekan tombol atur di kanan atas, cari, pilih, simpan.
-   - Obligasi FR di luar seri benchmark: buka asetnya, tekan tombol atur di kanan atas, isi harga (% par).
-   - Kupon dan jatuh tempo obligasi tidak ada di CSV lama. Isi lewat detail aset.
+1. Admin **Masuk dengan Google** lebih dulu. Pertama kali Google akan bertanya dua kali: identitas, lalu izin Drive. Centang izin Drive-nya. Kalau muncul "Google hasn't verified this app", klik **Advanced > Go to Investasi**.
+2. Folder yang dibuat di Drive admin:
+
+```
+Investasi/
+  Pengguna          daftar akun (password tersimpan sebagai hash)
+  logo.png
+  Data/<username>/
+    Portofolio      transaksi, aset, riwayat
+    Impor/          file asli yang diunggah
+```
+
+Spreadsheet lama **Investasi DB** otomatis dipindah menjadi `Data/<admin>/Portofolio`. Jangan ganti nama atau pindahkan folder-folder ini.
+
+3. Isi riwayat lewat tombol **Impor**:
+   - **Bibit:** unduh Transaction History (PDF).
+   - **Pluang:** unduh Transaction History Report (CSV).
+   - Unggah ulang file yang lebih baru kapan saja; yang sudah ada dilewati. Cek ringkasannya sebelum menyimpan.
+4. Reksa dana yang namanya beda dengan Pasardana: buka asetnya, tombol atur, cari, simpan. Obligasi FR non-benchmark: tombol atur, isi harga (% par).
+
+## Akun
+
+- **Admin** (email di `ADMIN_EMAILS`): menu **Lainnya > Anggota** untuk melihat portofolio anggota (hanya baca), mengirim reset password, menonaktifkan akun. **Lainnya > Logo situs** untuk ganti logo.
+- **Anggota:** masuk dengan Google, atau **Daftar akun** lalu klik link verifikasi di email.
+- Siapa pun yang tahu alamat situs bisa mendaftar. Nonaktifkan akun yang tidak kamu kenal.
 
 ## Cara harga dihitung
 
@@ -103,6 +126,8 @@ Buka http://localhost:8888. Untuk `dev:asli`, lengkapi `.env.local` mengikuti `.
 |---|---|
 | `redirect_uri_mismatch` | Alamat di Google Cloud tidak sama persis dengan alamat situs |
 | "Sesi login kedaluwarsa" terus | Situs dibuka lewat alamat yang berbeda dari `PUBLIC_URL` |
+| "Pengiriman email belum disetel" | `SMTP_USER` / `SMTP_PASS` kosong atau belum deploy ulang |
+| "Izin Google Drive sudah dicabut" | Admin masuk lagi dengan Google |
 | "Terjadi masalah di server" saat login | Blob store belum disambungkan. Lihat **Logs** di Vercel |
 | Diminta login ulang tiap minggu | Consent screen masih *Testing* |
 | Ubah Environment Variables tidak terasa | Belum deploy ulang |

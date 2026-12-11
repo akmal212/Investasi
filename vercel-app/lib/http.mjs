@@ -32,6 +32,6 @@ export async function readJson(req, maxBytes = 1024 * 1024) {
   if (origin && origin.replace(/^https?:\/\//, '') !== req.headers.get('host')) throw galat(403, 'Permintaan dari situs lain ditolak.');
   if (!(req.headers.get('content-type') || '').startsWith('application/json')) throw galat(415, 'Kiriman harus JSON.');
   const text = await req.text();
-  if (Buffer.byteLength(text) > maxBytes) throw galat(413, 'File terlalu besar (maksimal 1 MB).');
+  if (Buffer.byteLength(text) > maxBytes) throw galat(413, 'File terlalu besar.');
   try { return JSON.parse(text) || {}; } catch { throw galat(400, 'Isi kiriman bukan JSON.'); }
 }

@@ -1,10 +1,10 @@
 // Riwayat harga untuk halaman detail & grafik mini. Obligasi tidak punya riwayat publik.
 import { wrap, json, urlOf, galat } from '../lib/http.mjs';
-import { wajibLogin } from '../lib/auth.mjs';
+import { wajibLogin } from '../lib/sesi.mjs';
 import { riwayatYahoo, riwayatReksadana } from '../lib/sumber.mjs';
 
 export const GET = wrap(async (req) => {
-  wajibLogin(req);
+  await wajibLogin(req);
   const q = urlOf(req).searchParams;
   const jenis = q.get('jenis'), kode = q.get('kode') || '', id = q.get('id') || '';
   const rentang = ['1mo', '3mo', '1y'].includes(q.get('rentang')) ? q.get('rentang') : '1mo';

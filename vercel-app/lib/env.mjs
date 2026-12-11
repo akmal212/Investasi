@@ -7,13 +7,17 @@ export function cfg() {
     clientSecret: env('GOOGLE_CLIENT_SECRET'),
     secret: env('SESSION_SECRET'),
     cronSecret: env('CRON_SECRET'),
-    allowed: env('ALLOWED_EMAILS').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean),
+    adminEmails: (env('ADMIN_EMAILS') || env('ALLOWED_EMAILS')).toLowerCase().split(',').map((s) => s.trim()).filter(Boolean),
+    smtpUser: env('SMTP_USER'),
+    smtpPass: env('SMTP_PASS'),
+    mailUrl: env('MAIL_TEST_URL'),
     kursKey: env('EXCHANGERATE_API_KEY'),
     publicUrl: env('PUBLIC_URL').replace(/\/+$/, ''),
     // Alamat layanan luar. Hanya diganti saat tes lokal.
     authUrl: env('GOOGLE_AUTH_URL', 'https://accounts.google.com/o/oauth2/v2/auth'),
     tokenUrl: env('GOOGLE_TOKEN_URL', 'https://oauth2.googleapis.com/token'),
     driveApi: env('GOOGLE_DRIVE_API', 'https://www.googleapis.com/drive/v3'),
+    uploadApi: env('GOOGLE_UPLOAD_API', 'https://www.googleapis.com/upload/drive/v3'),
     sheetsApi: env('GOOGLE_SHEETS_API', 'https://sheets.googleapis.com/v4'),
     yahooUrl: env('YAHOO_URL', 'https://query1.finance.yahoo.com/v8/finance/chart'),
     kursUrl: env('KURS_URL', 'https://v6.exchangerate-api.com/v6'),
@@ -29,6 +33,6 @@ export function missingEnv() {
   if (!c.clientId) m.push('GOOGLE_CLIENT_ID');
   if (!c.clientSecret) m.push('GOOGLE_CLIENT_SECRET');
   if (c.secret.length < 16) m.push('SESSION_SECRET');
-  if (!c.allowed.length) m.push('ALLOWED_EMAILS');
+  if (!c.adminEmails.length) m.push('ADMIN_EMAILS');
   return m;
 }

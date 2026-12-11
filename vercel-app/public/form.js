@@ -192,36 +192,54 @@ async function simpanAtur(ev) {
   btn.disabled = false; btn.textContent = 'Simpan';
 }
 
-// ---------- impor CSV ----------
-let csv = '';
+// ---------- impor file (Bibit PDF, Pluang CSV, CSV sendiri) ----------
+let berkas = '';
 export function bukaImpor() {
-  $('#iFile').value = ''; $('#iHasil').textContent = '';
+  berkas = '';
+  $('#iFile').value = ''; $('#iHasil').textContent = ''; $('#iIkut').checked = false; $('#iMirip').hidden = true;
   $('#iSave').disabled = true; $('#iSave').textContent = 'Simpan';
   buka($('#imporDlg'));
 }
+
+const keBase64 = (file) => new Promise((ok, no) => {
+  const r = new FileReader();
+  r.onload = () => ok(String(r.result).split(',')[1] || '');
+  r.onerror = () => no(new Error('File tidak bisa dibaca'));
+  r.readAsDataURL(file);
+});
+
+const kirimImpor = (simpan) => api('/api/transaksi', { aksi: 'impor', file: berkas, ikutMirip: $('#iIkut').checked, simpan });
 
 async function periksa() {
   const file = $('#iFile').files[0];
   $('#iSave').disabled = true;
   if (!file) return;
-  $('#iHasil').textContent = 'Memeriksa…';
+  $('#iHasil').textContent = 'Membaca file…';
   try {
-    csv = await file.text();
-    const r = await api('/api/transaksi', { aksi: 'impor', csv });
-    $('#iHasil').innerHTML = `<p><b>${r.baru}</b> transaksi baru, ${r.duplikat} sudah ada, ${r.jumlahGalat} baris bermasalah.</p>` +
-      r.contoh.map((t) => `<p class="contoh">${esc(`${tgl(t.tanggal)} · ${t.kode} · ${num(t.unit)}`)}<b>${rp(t.nominal)}</b></p>`).join('') +
-      (r.galat.length ? '<ul>' + r.galat.map((g) => `<li>Baris ${g.nomor}: ${esc(g.pesan)}</li>`).join('') + '</ul>' : '');
-    $('#iSave').disabled = !r.baru;
-    $('#iSave').textContent = r.baru ? `Simpan ${r.baru} transaksi` : 'Simpan';
+    if (file.size > 2.5 * 1024 * 1024) throw new Error('File terlalu besar (maksimal 2,5 MB).');
+    berkas = await keBase64(file);
+    await pratinjau();
   } catch (e) { $('#iHasil').textContent = e.message; }
+}
+
+async function pratinjau() {
+  const r = await kirimImpor(false);
+  const n = r.baru + r.diubah;
+  $('#iMirip').hidden = !r.mirip;
+  $('#iHasil').innerHTML = `<p>${esc(r.sumber)}: <b>${r.baru}</b> transaksi baru, ${r.duplikat} sudah ada${r.diubah ? `, ${r.diubah} diperbarui` : ''}${r.jumlahGalat ? `, ${r.jumlahGalat} bermasalah` : ''}.</p>` +
+    r.catatan.map((c) => `<p>${esc(c)}</p>`).join('') +
+    r.contoh.map((t) => `<p class="contoh">${esc(`${tgl(t.tanggal)} · ${t.tipe} · ${t.kode}`)}<b>${rp(t.nominal)}</b></p>`).join('') +
+    (r.galat.length ? '<ul>' + r.galat.map((g) => `<li>${g.nomor ? `Baris ${g.nomor}: ` : ''}${esc(g.pesan)}</li>`).join('') + '</ul>' : '');
+  $('#iSave').disabled = !n || r.blok;
+  $('#iSave').textContent = n ? `Simpan ${n} transaksi` : 'Simpan';
 }
 
 async function simpanImpor() {
   $('#iSave').disabled = true; $('#iSave').textContent = 'Menyimpan…';
   try {
-    const r = await api('/api/transaksi', { aksi: 'impor', csv, simpan: true });
+    const r = await kirimImpor(true);
     tutup($('#imporDlg'));
-    toast(`${r.baru} transaksi diimpor. Mengambil harga…`);
+    toast(`${r.baru + r.diubah} transaksi diimpor. Mengambil harga…`);
     await ctx.muatUlang();
     ctx.perbaruiHarga();
   } catch (e) { $('#iHasil').textContent = e.message; $('#iSave').disabled = false; $('#iSave').textContent = 'Coba lagi'; }
@@ -255,6 +273,7 @@ export function pasangForm(konteks) {
   $('#trxForm').onsubmit = kirim;
   $('#asetForm').onsubmit = simpanAtur;
   $('#iFile').onchange = periksa;
+  $('#iIkut').onchange = () => pratinjau().catch((e) => { $('#iHasil').textContent = e.message; });
   $('#iSave').onclick = simpanImpor;
   $('#contohCsv').onclick = contohCsv;
 }

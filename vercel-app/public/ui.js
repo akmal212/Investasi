@@ -28,6 +28,9 @@ const P = {
   sheet: '<path d="M6 3h8l4 4v14H6zM9 12h6M9 16h6"/>',
   tema: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
   keluar: '<path d="M14 5H6v14h8M11 12h9m0 0-3-3m3 3-3 3"/>',
+  anggota: '<circle cx="9" cy="9" r="3"/><path d="M3 19a6 6 0 0 1 12 0M16 7a3 3 0 0 1 0 5.5M18 19a6 6 0 0 0-2-4.5"/>',
+  logo: '<path d="M5 5h14v14H5zM5 16l4-4 4 4 2-2 4 4"/><circle cx="15" cy="9" r="1.5"/>',
+  dividen: '<path d="M12 3v18M16 7.5C16 6 14.5 5 12 5S8 6 8 8s2 2.7 4 3.2 4 1.5 4 3.8-1.5 3-4 3-4-1-4-2.8"/>',
 };
 export const ikon = (n) => `<svg class="ik" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
 

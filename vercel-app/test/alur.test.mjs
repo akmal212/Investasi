@@ -5,41 +5,23 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { startDev } from '../dev/dev-server.mjs';
+import { klien, bukuBernama } from './bantu.mjs';
 
 test('alur penuh', async (t) => {
   const storeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'inv-'));
   const app = await startDev({ port: 0, storeDir });
   t.after(() => { app.close(); fs.rmSync(storeDir, { recursive: true, force: true }); });
 
-  const jar = {};
-  async function req(p, { body, headers = {} } = {}) {
-    const r = await fetch(app.url + p, {
-      method: body ? 'POST' : 'GET', redirect: 'manual',
-      headers: { cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; '), ...(body ? { 'content-type': 'application/json' } : {}), ...headers },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    for (const c of r.headers.getSetCookie()) { const [k, v] = c.split(';')[0].split('='); jar[k] = v; }
-    const text = await r.text();
-    let j = {}; try { j = JSON.parse(text); } catch { }
-    return { status: r.status, location: r.headers.get('location'), j };
-  }
-  async function login() {
-    const a = await req('/api/auth/login');
-    const g = await fetch(a.location, { redirect: 'manual' });
-    const u = new URL(g.headers.get('location'));
-    return req(u.pathname + u.search);
-  }
+  const { req, loginGoogle } = klien(app);
   const data = async () => (await req('/api/data')).j;
   const aset = (d, kode) => d.assets.find((a) => a.kode === kode);
 
   assert.equal((await req('/api/data')).status, 401);
 
-  app.mock.state.email = 'orang.lain@contoh.com';
-  assert.match((await login()).location, /tidak%20diizinkan/);
+  assert.match((await loginGoogle('orang.lain@contoh.com')).location, /belum%20disiapkan/);
   assert.equal((await req('/api/data')).status, 401);
 
-  app.mock.state.email = 'saya@contoh.com';
-  assert.equal((await login()).location, '/');
+  assert.equal((await loginGoogle('saya@contoh.com')).location, '/');
   assert.equal((await data()).assets.length, 0);
 
   const tambah = (o) => req('/api/transaksi', { body: { aksi: 'tambah', tanggal: '2026-12-01', jam: '10:15', ...o } });
@@ -79,7 +61,7 @@ test('alur penuh', async (t) => {
   assert.equal(aset(d, 'FR0098').nilai, 985000);
   assert.equal(d.history.length, 1);
   // hari sebelumnya tidak boleh tertimpa
-  [...app.mock.sheets.values()][0].tabs.get('Riwayat').splice(1, 0, ['2026-01-01', 100, 90, 0, 0, 0, 0]);
+  bukuBernama(app.mock, 'Portofolio')[0].tabs.get('Riwayat').splice(1, 0, ['2026-01-01', 100, 90, 0, 0, 0, 0]);
   await req('/api/harga', { body: { aksi: 'perbarui' } });
   d = await data();
   assert.equal(d.history.length, 2);

@@ -1,10 +1,10 @@
 // Pencarian untuk form: ?q=nama reksa dana, atau ?seri=1 untuk daftar seri obligasi.
 import { wrap, json, urlOf, galat } from '../lib/http.mjs';
-import { wajibLogin } from '../lib/auth.mjs';
+import { wajibLogin } from '../lib/sesi.mjs';
 import { cariReksadana, dataPhei, dataDjppr } from '../lib/sumber.mjs';
 
 export const GET = wrap(async (req) => {
-  wajibLogin(req);
+  await wajibLogin(req);
   const q = urlOf(req).searchParams;
 
   if (q.get('seri')) {

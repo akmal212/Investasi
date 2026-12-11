@@ -3,13 +3,17 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "node dev/dev-server.mjs",
     "dev:asli": "node dev/dev-server.mjs --asli",
     "test": "node --test"
   },
   "dependencies": {
-    "@vercel/blob": "^2.9.0"
+    "@vercel/blob": "^2.9.0",
+    "nodemailer": "^10.6.6",
+    "unpdf": "^3.0.0"
   }
 }

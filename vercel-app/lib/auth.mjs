@@ -1,4 +1,4 @@
-// Sesi login (cookie bertanda tangan) dan enkripsi refresh token Google.
+// Token bertanda tangan, cookie, dan enkripsi refresh token Google.
 import crypto from 'node:crypto';
 import { cfg } from './env.mjs';
 import { galat } from './http.mjs';
@@ -53,10 +53,4 @@ export function bacaCookie(req, name) {
 export function buatCookie(req, name, value, maxAge) {
   const lokal = /^(localhost|127\.0\.0\.1)(:|$)/.test(req.headers.get('host') || '');
   return `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${lokal ? '' : '; Secure'}`;
-}
-
-export function wajibLogin(req) {
-  const s = verify(bacaCookie(req, 'sesi'), 'sesi');
-  if (!s || !cfg().allowed.includes(s.email)) throw galat(401, 'Silakan masuk dulu.');
-  return s.email;
 }

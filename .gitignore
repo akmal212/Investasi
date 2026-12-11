@@ -10,3 +10,5 @@
 .vercel/
 node_modules/
 .localdb/
+*.pdf
+client_secret*.json

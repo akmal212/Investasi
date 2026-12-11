@@ -4,15 +4,24 @@ import { hargaYahoo, kursUsd, navReksadana, cariReksadana, dataPhei, dataDjppr, 
 
 const KUPON_MENGAMBANG = /^(SBR|ST|SWR)/;
 
-// Sekali panggil per sumber walaupun dipakai banyak aset.
-const sekali = (fn) => { let p; return () => p ||= fn(); };
+// Sekali panggil per sumber (dan per simbol) walaupun dipakai banyak aset atau banyak user.
+export function buatSumber() {
+  const memo = new Map();
+  const sekali = (kunci, fn) => { if (!memo.has(kunci)) memo.set(kunci, fn()); return memo.get(kunci); };
+  return {
+    phei: () => sekali('phei', dataPhei),
+    djppr: () => sekali('djppr', dataDjppr),
+    kurs: () => sekali('kurs', kursUsd),
+    yahoo: (s) => sekali('y:' + s, () => hargaYahoo(s)),
+  };
+}
 
 async function perbaruiSatu(a, sumber) {
   const hariIni = waktuJakarta().tanggal;
 
   if (a.jenis === 'Saham ID' || a.jenis === 'Saham US' || a.jenis === 'ETF') {
     const symbol = a.jenis === 'Saham ID' ? a.kode + '.JK' : a.kode.replace(/\./g, '-');
-    const h = await hargaYahoo(symbol);
+    const h = await sumber.yahoo(symbol);
     return Object.assign(a, { harga: h.harga, tanggalHarga: h.tanggal, sumberHarga: 'Yahoo' });
   }
 
@@ -23,7 +32,7 @@ async function perbaruiSatu(a, sumber) {
       // Data lama (tanpa ID): tautkan otomatis hanya kalau tidak ambigu.
       const list = await cariReksadana(a.kode);
       f = list.find((x) => x.nama.toLowerCase() === a.kode.toLowerCase()) || (list.length === 1 && list[0]);
-      if (!f) throw new Error('pilih reksa dananya dulu (ketuk asetnya)');
+      if (!f) throw new Error('pilih reksa dananya dulu (tombol atur di halaman aset)');
     }
     return Object.assign(a, { idSumber: f.id, nama: f.nama, mataUang: f.mataUang, harga: f.nab, tanggalHarga: f.tanggal, sumberHarga: 'Pasardana' });
   }
@@ -56,7 +65,7 @@ async function perbaruiSatu(a, sumber) {
 }
 
 // hanya = daftar kode (opsional). Mengembalikan {updated, failed[]}
-export async function perbaruiHarga(db, hanya) {
+export async function perbaruiHarga(db, hanya, sumber = buatSumber()) {
   const data = await db.baca();
   const aset = gabungAset(data.transaksi, data.aset);
   const pos = posisi(data.transaksi);
@@ -64,7 +73,6 @@ export async function perbaruiHarga(db, hanya) {
   const failed = [];
   let updated = 0;
 
-  const sumber = { phei: sekali(dataPhei), djppr: sekali(dataDjppr) };
   // Berurutan supaya tidak memicu pembatasan (rate limit) di sumbernya.
   for (const a of target) {
     try {
@@ -78,7 +86,7 @@ export async function perbaruiHarga(db, hanya) {
   // Paket gratis kurs diperbarui sekali sehari, jadi cukup diambil sekali sehari.
   if (info.kursDiambil !== hariIni && target.some((a) => a.mataUang === 'USD')) {
     try {
-      info.kurs = await kursUsd();
+      info.kurs = await sumber.kurs();
       info.kursDiambil = hariIni;
       await db.tulis('Info', Object.entries(info));
     } catch (e) { failed.push('Kurs: ' + e.message); }

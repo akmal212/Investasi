@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
 import { wrap, json, readJson, galat } from '../lib/http.mjs';
-import { wajibLogin } from '../lib/auth.mjs';
-import { bukaDb } from '../lib/koneksi.mjs';
-import { validasiTransaksi, posisi, unitDipegang, gabungAset, JENIS_LIST } from '../lib/hitung.mjs';
-import { bacaTransaksiCsv } from '../lib/csv.mjs';
+import { wajibLogin } from '../lib/sesi.mjs';
+import { bukaDb, ambilPemilik, folderUser } from '../lib/koneksi.mjs';
+import { folder, unggah } from '../lib/drive.mjs';
+import { validasiTransaksi, posisi, unitDipegang, gabungAset, toleransi, waktuJakarta } from '../lib/hitung.mjs';
+import { bacaFile } from '../lib/impor/index.mjs';
 import { perbaruiHarga } from '../lib/perbarui.mjs';
 
 const idBaru = () => 'T' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
@@ -16,7 +17,7 @@ function cekJenis(jenisPerKode, v) {
   jenisPerKode.set(v.kode, v.jenis);
   return '';
 }
-const petaJenis = (data) => new Map([...data.aset, ...data.transaksi].map((x) => [x.kode, x.jenis]));
+const petaJenis = (data) => new Map([...data.aset, ...data.transaksi.filter((t) => t.tipe !== 'Dividen')].map((x) => [x.kode, x.jenis]));
 
 // Tambah transaksi baru, atau ubah yang ID-nya diberikan.
 async function simpan(db, body, idLama) {
@@ -32,7 +33,7 @@ async function simpan(db, body, idLama) {
   const semua = [...lain, t];
   // Total beli harus tetap menutupi total jual (termasuk saat transaksi beli diubah).
   const p = posisi(semua).get(v.kode);
-  if (p.jualUnit > p.beliUnit + 1e-9) {
+  if (p && p.jualUnit > p.beliUnit + toleransi(v.jenis)) {
     const punya = unitDipegang(posisi(lain).get(v.kode));
     throw galat(400, v.tipe === 'Jual' ? `Unit yang dipegang hanya ${punya}` : 'Unit beli jadi lebih kecil dari yang sudah dijual');
   }
@@ -57,44 +58,83 @@ async function simpan(db, body, idLama) {
   return json(200, { ok: true, peringatan });
 }
 
-async function impor(db, body) {
-  const hasil = bacaTransaksiCsv(body.csv, JENIS_LIST);
-  const data = await db.baca();
-  const kunci = (t) => [t.tanggal, t.jam, t.tipe, t.kode, t.unit, t.nominal].join('|');
-  const ids = new Set(data.transaksi.map((t) => t.id)), isi = new Set(data.transaksi.map(kunci));
-  const jenis = petaJenis(data);
-  const baru = [], galatBaris = [];
-  let duplikat = 0;
+// Simpan file asli ke Data/<username>/Impor.
+async function arsipkan(user, buffer, sumber) {
+  const p = await ambilPemilik();
+  const pdf = sumber === 'Bibit';
+  await unggah(p.refreshToken, {
+    nama: `${waktuJakarta().tanggal} ${sumber}.${pdf ? 'pdf' : 'csv'}`, mime: pdf ? 'application/pdf' : 'text/csv', buffer,
+    parent: await folder(p.refreshToken, 'Impor', await folderUser(p, user)),
+  });
+}
 
-  for (const h of hasil) {
-    if (!h.ok) { galatBaris.push({ nomor: h.nomor, pesan: h.error }); continue; }
+// Pratinjau (simpan: false) atau simpan isi file. File yang sama aman diunggah ulang.
+async function impor(db, body, user) {
+  const buffer = body.file ? Buffer.from(String(body.file), 'base64') : Buffer.from(String(body.csv || ''), 'utf8');
+  const data = await db.baca();
+  const jenis = petaJenis(data);
+  const hasil = await bacaFile(buffer, jenis);
+
+  const kunci = (t) => [t.tanggal, t.jam, t.tipe, t.kode, t.unit, t.nominal].join('|');
+  const mirip = (t) => [t.tanggal, t.tipe, t.kode, Math.round(t.nominal)].join('|');
+  const adaId = new Map(data.transaksi.filter((t) => t.id).map((t) => [t.id, t]));
+  const adaIsi = new Set(data.transaksi.map(kunci));
+  // transaksi yang bukan dari file serupa (diketik manual) supaya tidak dobel
+  const manual = new Set(data.transaksi.filter((t) => !/^(BB|PL)-/.test(t.id)).map(mirip));
+  const baru = [], ubah = [], galatBaris = [...hasil.galat];
+  let duplikat = 0, miripLama = 0;
+
+  for (const h of hasil.transaksi) {
+    const { nomor = 0, id, ...v } = h;
+    const lama = id && adaId.get(id);
+    if (lama) {
+      // mis. IPO yang refund-nya baru muncul di ekspor berikutnya
+      if (hasil.sumber !== 'CSV' && (Math.abs(lama.unit - v.unit) > 1e-9 || Math.abs(lama.nominal - v.nominal) > 1)) ubah.push({ ...lama, unit: v.unit, nominal: v.nominal });
+      else duplikat++;
+      continue;
+    }
     // Baris ber-ID dicek lewat ID; tanpa ID lewat isinya.
-    if (h.id ? ids.has(h.id) : isi.has(kunci(h.value))) { duplikat++; continue; }
-    const salah = cekJenis(jenis, h.value);
-    if (salah) { galatBaris.push({ nomor: h.nomor, pesan: salah }); continue; }
-    const t = baris(h.value, h.id || idBaru());
-    ids.add(t.id);
+    if (!id && adaIsi.has(kunci(v))) { duplikat++; continue; }
+    if (hasil.sumber !== 'CSV' && manual.has(mirip(v))) { miripLama++; if (body.ikutMirip !== true) continue; }
+    const salah = v.tipe === 'Dividen' ? '' : cekJenis(jenis, v);
+    if (salah) { galatBaris.push({ nomor, pesan: salah }); continue; }
+    const t = baris(v, id || idBaru());
+    adaId.set(t.id, t);
     baru.push(t);
   }
 
-  const simpan = body.simpan === true;
-  if (simpan && baru.length) {
-    await db.tambahTransaksi(baru);
-    await db.tulis('Aset', gabungAset([...data.transaksi, ...baru], data.aset));
+  const semua = [...data.transaksi, ...baru];
+  for (const [kode, p] of posisi(semua)) {
+    if (p.jualUnit > p.beliUnit + toleransi(p.jenis)) galatBaris.push({ nomor: 0, pesan: `${kode}: jual lebih banyak dari beli. Mungkin riwayat belinya di luar rentang file.` });
   }
-  return json(200, { baru: baru.length, duplikat, galat: galatBaris.slice(0, 30), jumlahGalat: galatBaris.length, contoh: baru.slice(0, 5), tersimpan: simpan });
+
+  const catatan = [...hasil.catatan];
+  if (miripLama) catatan.push(`${miripLama} baris mirip transaksi yang sudah kamu catat manual${body.ikutMirip === true ? ', tetap ikut disimpan.' : ', dilewati.'}`);
+  const blok = galatBaris.some((g) => g.fatal);
+  const simpan = body.simpan === true && !blok;
+  if (body.simpan === true && blok) throw galat(400, 'Total tidak cocok dengan file, jadi tidak disimpan.');
+  if (simpan && (baru.length || ubah.length)) {
+    await db.tambahTransaksi(baru);
+    for (const t of ubah) await db.ubahTransaksi(t);
+    await db.tulis('Aset', gabungAset(semua, data.aset));
+    await arsipkan(user, buffer, hasil.sumber).catch((e) => console.error('arsip impor:', e.message));
+  }
+  return json(200, {
+    sumber: hasil.sumber, baru: baru.length, diubah: ubah.length, duplikat, mirip: miripLama, blok, catatan,
+    galat: galatBaris.slice(0, 30), jumlahGalat: galatBaris.length, contoh: baru.slice(-5).reverse(), tersimpan: simpan,
+  });
 }
 
 export const POST = wrap(async (req) => {
-  const email = wajibLogin(req);
-  const body = await readJson(req);
-  const db = await bukaDb(email);
+  const user = await wajibLogin(req);
+  const body = await readJson(req, 4 * 1024 * 1024);
+  const db = await bukaDb(user);
   if (body.aksi === 'tambah') return simpan(db, body, '');
   if (body.aksi === 'ubah') {
     if (!body.id) throw galat(400, 'Baris ini diketik manual tanpa ID. Ubah langsung di spreadsheet.');
     return simpan(db, body, String(body.id));
   }
-  if (body.aksi === 'impor') return impor(db, body);
+  if (body.aksi === 'impor') return impor(db, body, user);
   if (body.aksi === 'hapus') {
     const id = String(body.id || '').trim();
     if (!id) throw galat(400, 'Baris ini diketik manual tanpa ID. Hapus langsung di spreadsheet.');

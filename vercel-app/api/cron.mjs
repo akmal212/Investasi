@@ -2,9 +2,9 @@
 import { wrap, json, urlOf, galat } from '../lib/http.mjs';
 import { cfg } from '../lib/env.mjs';
 import { same } from '../lib/auth.mjs';
-import { ambilKoneksi } from '../lib/koneksi.mjs';
-import { buka } from '../lib/db.mjs';
-import { perbaruiHarga, snapshot } from '../lib/perbarui.mjs';
+import { ambilPemilik, bukaDb } from '../lib/koneksi.mjs';
+import { semua } from '../lib/akun.mjs';
+import { perbaruiHarga, snapshot, buatSumber } from '../lib/perbarui.mjs';
 import { hargaYahoo, kursUsd, cariReksadana, dataPhei, dataDjppr } from '../lib/sumber.mjs';
 
 async function cekSumber() {
@@ -25,20 +25,19 @@ async function cekSumber() {
 }
 
 export const GET = wrap(async (req) => {
-  const { cronSecret, allowed } = cfg();
+  const { cronSecret } = cfg();
   if (!cronSecret || !same(req.headers.get('authorization') || '', 'Bearer ' + cronSecret)) throw galat(401, 'Tidak diizinkan');
   if (urlOf(req).searchParams.get('cek')) return json(200, await cekSumber());
 
-  const hasil = [];
-  for (const email of allowed) {
+  const hasil = [], sumber = buatSumber();
+  const users = await ambilPemilik() ? (await semua({ segar: true })).filter((u) => u.status === 'aktif' && u.sheetId) : [];
+  for (const u of users) {
     try {
-      const conn = await ambilKoneksi(email);
-      if (!conn) continue;
-      const db = buka(conn);
-      const r = await perbaruiHarga(db);
-      hasil.push({ ...r, snapshot: await snapshot(db) });
+      const db = await bukaDb(u);
+      const r = await perbaruiHarga(db, undefined, sumber);
+      hasil.push({ updated: r.updated, gagal: r.failed.length, snapshot: await snapshot(db) });
     } catch (e) {
-      console.error(e);
+      console.error(u.username, e);
       hasil.push({ error: e.message });
     }
   }

@@ -56,15 +56,16 @@ export const kodeBaku = (jenis, kode) => {
 // Normalisasi & validasi input transaksi. Mengembalikan {ok, error, value}
 export function validasiTransaksi(inp = {}) {
   const e = (error) => ({ ok: false, error });
-  const tipe = inp.tipe === 'Jual' ? 'Jual' : 'Beli';
+  const tipe = ['Jual', 'Dividen'].includes(inp.tipe) ? inp.tipe : 'Beli';
   const jenis = String(inp.jenis || '');
-  if (!JENIS_LIST.includes(jenis)) return e('Jenis tidak valid');
+  const dividen = tipe === 'Dividen';   // pemasukan saja, tidak mengubah unit
+  if (!JENIS_LIST.includes(jenis) && !(dividen && jenis === 'Kas')) return e('Jenis tidak valid');
 
   const kode = kodeBaku(jenis, inp.kode);
   if (!kode || kode.length > 80) return e('Kode/nama wajib diisi');
 
   const unit = Number(inp.unit), nominal = Number(inp.nominal);
-  if (!(unit > 0) || !isFinite(unit)) return e('Unit harus lebih dari 0');
+  if (!dividen && (!(unit > 0) || !isFinite(unit))) return e('Unit harus lebih dari 0');
   if (!(nominal > 0) || !isFinite(nominal)) return e('Nominal harus lebih dari 0');
 
   if (!tanggalValid(inp.tanggal)) return e('Tanggal tidak valid');
@@ -87,7 +88,7 @@ export function validasiTransaksi(inp = {}) {
   return {
     ok: true,
     value: {
-      tipe, jenis, kode, unit, nominal, tanggal: inp.tanggal, jam, kupon, jatuhTempo, idSumber,
+      tipe, jenis, kode, unit: dividen ? 0 : unit, nominal, tanggal: inp.tanggal, jam, kupon, jatuhTempo, idSumber,
       nama: String(inp.nama || '').trim().slice(0, 120),
       mataUang: idSumber && inp.mataUang === 'USD' ? 'USD' : '',
       catatan: String(inp.catatan || '').trim().slice(0, 200),
@@ -99,6 +100,7 @@ export function validasiTransaksi(inp = {}) {
 export function posisi(transaksi) {
   const map = new Map();
   for (const t of transaksi) {
+    if (t.tipe === 'Dividen') continue;
     let p = map.get(t.kode);
     if (!p) map.set(t.kode, p = { jenis: t.jenis, nama: t.nama, beliUnit: 0, beliRp: 0, jualUnit: 0 });
     if (t.tipe === 'Jual') p.jualUnit += t.unit;
@@ -107,9 +109,12 @@ export function posisi(transaksi) {
   return map;
 }
 
+// Reksa dana: sisa di bawah 0,001 unit hanyalah selisih pembulatan laporan.
+export const toleransi = (jenis) => jenis === 'Reksa Dana' ? 0.001 : EPS;
+
 export const unitDipegang = (p) => {
   const u = p ? p.beliUnit - p.jualUnit : 0;
-  return Math.abs(u) < EPS ? 0 : Math.round(u * 1e8) / 1e8;
+  return Math.abs(u) < (p ? toleransi(p.jenis) : EPS) ? 0 : Math.round(u * 1e8) / 1e8;
 };
 
 export const asetBaru = (jenis, kode, nama) => ({
@@ -122,7 +127,7 @@ export function gabungAset(transaksi, aset) {
   const out = aset.map((a) => ({ ...a }));
   const ada = new Set(out.map((a) => a.kode));
   for (const t of transaksi) {
-    if (!ada.has(t.kode)) { ada.add(t.kode); out.push(asetBaru(t.jenis, t.kode, t.nama)); }
+    if (t.tipe !== 'Dividen' && !ada.has(t.kode)) { ada.add(t.kode); out.push(asetBaru(t.jenis, t.kode, t.nama)); }
   }
   for (const a of out) {
     if (a.jenis === 'SBN Ritel' && !(a.harga > 0)) { a.harga = 100; a.sumberHarga = 'par'; }

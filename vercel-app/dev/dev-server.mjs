@@ -24,7 +24,8 @@ export async function startDev({ port = 8888, asli = false, storeDir = path.join
   const server = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://localhost');
     if (u.pathname.startsWith('/api/')) {
-      const file = path.join(root, u.pathname + '.mjs');
+      let file = path.join(root, u.pathname + '.mjs');
+      if (u.pathname.startsWith('/api/auth/')) file = path.join(root, 'api/auth/[aksi].mjs');   // rute dinamis Vercel
       if (!/^\/api\/[\w/-]+$/.test(u.pathname) || !fs.existsSync(file)) { res.writeHead(404); return res.end('404'); }
       const handler = (await import(pathToFileURL(file).href))[req.method];
       if (!handler) { res.writeHead(405); return res.end('405'); }
