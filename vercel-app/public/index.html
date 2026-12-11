@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff">
+<meta name="robots" content="noindex">
+<title>Investasi</title>
+<link rel="icon" href="data:,">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<main class="login" id="login" hidden>
+  <ul class="pamer">
+    <li class="gelap"><b>Saham &amp; ETF</b><span>Indonesia dan Amerika</span></li>
+    <li class="ungu"><b>Reksa dana</b><span>Pasar uang sampai saham</span></li>
+    <li class="lime"><b>Obligasi</b><span>FR dan SBN ritel</span></li>
+  </ul>
+  <h1>Semua investasimu, satu angka.</h1>
+  <p>Saham, ETF, reksa dana, dan obligasi. Datanya tersimpan di spreadsheet di Google Drive kamu sendiri.</p>
+  <a class="btn lime" href="/api/auth/login">Masuk dengan Google</a>
+  <div class="hint" id="loginHint" role="alert"></div>
+</main>
+
+<div id="app" hidden>
+  <div class="garis-sinkron" aria-hidden="true"></div>
+  <main id="view"><div class="rangka"></div><div class="rangka pendek"></div><div class="rangka"></div></main>
+  <nav id="nav" aria-label="Menu utama">
+    <a href="#/" data-h="beranda" data-ikon="beranda"><span>Beranda</span></a>
+    <a href="#/portofolio" data-h="portofolio" data-ikon="porto"><span>Portofolio</span></a>
+    <a href="#/transaksi" data-h="transaksi" data-ikon="trx"><span>Transaksi</span></a>
+    <a href="#/lainnya" data-h="lainnya" data-ikon="lain"><span>Lainnya</span></a>
+  </nav>
+</div>
+
+<!-- transaksi -->
+<dialog class="sheet" id="trxDlg" aria-labelledby="trxJudul">
+  <form id="trxForm" novalidate>
+    <div class="s-atas"><h3 id="trxJudul">Transaksi baru</h3><button type="button" class="bulat" data-close data-ikon="tutup" aria-label="Tutup"></button></div>
+    <div class="seg" id="tipeSeg" role="group"><button type="button" data-v="Beli">Beli</button><button type="button" data-v="Jual">Jual</button></div>
+    <div class="chips" id="fJenis" role="group" aria-label="Jenis aset"></div>
+    <div class="f"><label for="fKode" id="lKode">Kode</label>
+      <input id="fKode" autocomplete="off" list="kodeList">
+      <datalist id="kodeList"></datalist>
+      <div class="chips kecil" id="fPunya"></div>
+      <div class="saran" id="fSaran"></div>
+      <small id="hKode"></small></div>
+    <div class="angka">
+      <div class="f"><label for="fUnit" id="lUnit">Jumlah</label><input id="fUnit" inputmode="decimal" autocomplete="off" placeholder="0"></div>
+      <div class="f"><label for="fNominal" id="lNominal">Total (Rp)</label><input id="fNominal" inputmode="decimal" autocomplete="off" placeholder="0"></div>
+    </div>
+    <div class="bantu" id="fBantu"></div>
+    <div class="dua-f">
+      <div class="f"><label for="fTanggal">Tanggal</label><input id="fTanggal" type="date"></div>
+      <div class="f"><label for="fJam">Jam</label><input id="fJam" type="time"></div>
+    </div>
+    <div class="dua-f" id="gBond">
+      <div class="f"><label for="fKupon">Kupon (% per tahun)</label><input id="fKupon" type="number" inputmode="decimal" step="any" min="0"></div>
+      <div class="f"><label for="fJT">Jatuh tempo</label><input id="fJT" type="date"></div>
+    </div>
+    <details id="gCatatan"><summary>Tambah catatan</summary><div class="f"><input id="fCatatan" autocomplete="off" aria-label="Catatan"></div></details>
+    <div class="hint" id="fHint" role="alert"></div>
+    <button class="btn utama" type="submit" id="fSave">Beli</button>
+    <button class="btn polos" type="button" id="fHapus" hidden>Hapus transaksi</button>
+  </form>
+</dialog>
+
+<!-- atur aset -->
+<dialog class="sheet" id="asetDlg" aria-labelledby="aJudul">
+  <form id="asetForm" novalidate>
+    <div class="s-atas"><h3 id="aJudul">Atur aset</h3><button type="button" class="bulat" data-close data-ikon="tutup" aria-label="Tutup"></button></div>
+    <div class="f" id="aGHarga"><label for="aHarga">Harga sekarang (% par)</label><input id="aHarga" inputmode="decimal" autocomplete="off" placeholder="98,5">
+      <small>Lihat di aplikasi sekuritasmu. Seri benchmark terisi otomatis.</small></div>
+    <div class="f" id="aGCari"><label for="aCari">Tautkan ke reksa dana di Pasardana</label><input id="aCari" autocomplete="off" placeholder="Ketik nama reksa dana">
+      <div class="saran" id="aSaran"></div></div>
+    <div class="dua-f" id="aGBond">
+      <div class="f"><label for="aKupon">Kupon (% per tahun)</label><input id="aKupon" type="number" inputmode="decimal" step="any" min="0"></div>
+      <div class="f"><label for="aJT">Jatuh tempo</label><input id="aJT" type="date"></div>
+    </div>
+    <div class="hint" id="aHint" role="alert"></div>
+    <button class="btn lime" type="submit" id="aSave">Simpan</button>
+  </form>
+</dialog>
+
+<!-- impor CSV -->
+<dialog class="sheet" id="imporDlg" aria-labelledby="iJudul">
+  <div class="s-atas"><h3 id="iJudul">Impor CSV</h3><button type="button" class="bulat" data-close data-ikon="tutup" aria-label="Tutup"></button></div>
+  <p class="catatan">Di spreadsheet lama, buka tab Transaksi lalu pilih <b>File &gt; Download &gt; CSV</b>. Kalau menulis sendiri, pakai <a href="#" id="contohCsv">contoh CSV</a>.</p>
+  <label class="unggah"><input id="iFile" type="file" accept=".csv,text/csv" aria-label="File CSV"></label>
+  <div id="iHasil" class="catatan" role="status"></div>
+  <button class="btn lime" type="button" id="iSave" disabled>Simpan</button>
+</dialog>
+
+<div class="toast" id="toast" popover="manual" role="status" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>

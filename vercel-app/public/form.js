@@ -1,0 +1,260 @@
+// Sheet: tambah/ubah transaksi, atur aset, impor CSV.
+import { $, $$, esc, num, rp, tgl, isObligasi, api, toast, buka, tutup, bacaAngka, tulisAngka, formatAngka } from './ui.js';
+
+const JENIS = ['Saham ID', 'Saham US', 'ETF', 'Reksa Dana', 'Obligasi FR', 'SBN Ritel'];
+const HINT = {
+  'Saham ID': 'Kode IDX, misalnya BBCA.',
+  'Saham US': 'Ticker, misalnya AAPL.',
+  'ETF': 'ETF bursa Amerika, misalnya QQQM. ETF Indonesia pilih Saham ID.',
+  'Reksa Dana': 'Ketik minimal 3 huruf, lalu pilih dari daftar.',
+  'Obligasi FR': 'Seri, misalnya FR0109.',
+  'SBN Ritel': 'Seri dengan tenornya, misalnya ORI027T3 atau SBR014T2.',
+};
+
+let ctx;                 // { data(), muatUlang(), hapusTransaksi(t), perbaruiHarga() }
+let f = {};              // keadaan form transaksi
+let seri = null;         // daftar seri obligasi
+let pilihanRd = null;
+
+const z = (n) => String(n).padStart(2, '0');
+const aset = () => ctx.data()?.assets || [];
+
+// Harga satu unit dalam Rupiah (untuk bantuan hitung total).
+function hargaRp(a) {
+  if (!a || !(a.harga > 0)) return 0;
+  if (isObligasi(a.jenis)) return a.harga / 100;
+  return a.satuan === 'USD' ? a.harga * ctx.data().kurs : a.harga;
+}
+
+// Aset yang sudah dipegang dan cocok dengan isian sekarang.
+function asetCocok() {
+  const k = $('#fKode').value.trim().toLowerCase();
+  return aset().find((a) => a.jenis === f.jenis && (a.kode.toLowerCase() === k || (pilihanRd && a.idSumber === pilihanRd.id)));
+}
+
+function pasangCari(input, box, pilih, aktif = () => true) {
+  let timer, urutan = 0;
+  input.addEventListener('input', () => {
+    clearTimeout(timer);
+    pilih(null);
+    const q = aktif() ? input.value.trim() : '', ke = ++urutan;
+    if (q.length < 3) { box.innerHTML = ''; return; }
+    timer = setTimeout(async () => {
+      box.innerHTML = '<p>Mencari…</p>';
+      try {
+        const { hasil } = await api('/api/cari?q=' + encodeURIComponent(q));
+        if (ke !== urutan) return;
+        box.innerHTML = hasil.length ? hasil.map((x, i) => `<button type="button" data-i="${i}">${esc(x.nama)}
+          <small>${esc([x.jenis, x.syariah ? 'syariah' : '', 'NAB ' + (x.mataUang === 'USD' ? '$' : 'Rp ') + num(x.nab, 4), tgl(x.tanggal)].filter(Boolean).join(' · '))}</small></button>`).join('')
+          : '<p>Tidak ditemukan. Coba kata yang lebih pendek.</p>';
+        $$('button', box).forEach((b) => b.onclick = () => {
+          const x = hasil[b.dataset.i];
+          input.value = x.nama; box.innerHTML = ''; pilih(x);
+        });
+      } catch (e) { if (ke === urutan) box.innerHTML = '<p>' + esc(e.message) + '</p>'; }
+    }, 350);
+  });
+}
+
+// ---------- form transaksi ----------
+function segarkanForm() {
+  const j = f.jenis, b = isObligasi(j), rd = j === 'Reksa Dana';
+  $('#trxDlg').dataset.tipe = f.tipe;
+  $$('#tipeSeg button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.v === f.tipe));
+  $$('#fJenis button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.v === j));
+  $('#lKode').textContent = rd ? 'Nama reksa dana' : b ? 'Seri' : 'Kode saham atau ETF';
+  $('#hKode').textContent = HINT[j];
+  $('#lUnit').textContent = b ? 'Nilai nominal (Rp)' : rd ? 'Unit penyertaan' : 'Lembar';
+  $('#lNominal').textContent = f.tipe === 'Jual' ? 'Total diterima (Rp)' : 'Total dibayar (Rp)';
+  $('#gBond').hidden = !b;
+  $('#fKode').style.textTransform = rd ? 'none' : 'uppercase';
+
+  // pintasan: aset yang sudah dimiliki
+  const punya = aset().filter((a) => a.jenis === j).slice(0, 6);
+  $('#fPunya').innerHTML = punya.map((a) => `<button type="button" class="chip" data-k="${esc(a.kode)}">${esc(a.kode)}</button>`).join('');
+  $$('#fPunya button').forEach((x) => x.onclick = () => { $('#fKode').value = x.dataset.k; $('#fSaran').innerHTML = ''; pilihanRd = null; bantu(); });
+
+  const daftar = b && seri ? Object.keys(seri).filter((k) => j === 'Obligasi FR' ? k.startsWith('FR') : !/^(FR|PBS)/.test(k)) : [];
+  $('#kodeList').innerHTML = daftar.map((k) => `<option value="${esc(k)}">`).join('');
+  if (b && !seri) {
+    seri = {};
+    api('/api/cari?seri=1').then((r) => { seri = r.seri; segarkanForm(); }).catch(() => { seri = null; });
+  }
+  bantu();
+}
+
+// Baris bantuan di bawah angka + tulisan tombol.
+function bantu() {
+  const a = asetCocok(), unit = bacaAngka($('#fUnit').value), total = bacaAngka($('#fNominal').value);
+  const chips = [];
+  if (f.tipe === 'Jual' && a && !f.id) chips.push(['semua', `Jual semua (${num(a.unit)})`]);
+  const h = hargaRp(a);
+  if (h && unit && !f.id) chips.push(['harga', `Pakai harga sekarang: ${rp(unit * h)}`]);
+  let teks = '';
+  if (f.jenis === 'Saham ID' && unit) teks = `${num(unit / 100, 2)} lot`;
+  if (unit && total && !isObligasi(f.jenis)) teks += (teks ? ' · ' : '') + `${rp(total / unit)} per ${f.jenis === 'Reksa Dana' ? 'unit' : 'lembar'}`;
+  $('#fBantu').innerHTML = chips.map(([k, t]) => `<button type="button" class="chip" data-b="${k}">${esc(t)}</button>`).join('') + (teks ? `<span>${esc(teks)}</span>` : '');
+  $$('#fBantu button').forEach((x) => x.onclick = () => {
+    if (x.dataset.b === 'semua') $('#fUnit').value = tulisAngka(a.unit);
+    if (h) $('#fNominal').value = tulisAngka(Math.round(bacaAngka($('#fUnit').value) * h));
+    bantu();
+  });
+  $('#fSave').textContent = f.id ? 'Simpan perubahan' : f.tipe + (total ? ' ' + rp(total) : '');
+}
+
+// awal: { tipe, jenis, kode } atau transaksi yang mau diubah
+export function bukaTransaksi(awal = {}) {
+  const now = new Date();
+  f = { id: awal.id || '', tipe: awal.tipe || 'Beli', jenis: awal.jenis || f.jenis || 'Saham ID' };
+  pilihanRd = null;
+  $('#trxForm').reset();
+  $('#trxJudul').textContent = f.id ? 'Ubah transaksi' : 'Transaksi baru';
+  $('#fKode').value = awal.kode || '';
+  $('#fUnit').value = tulisAngka(awal.unit);
+  $('#fNominal').value = tulisAngka(awal.nominal);
+  $('#fTanggal').value = awal.tanggal || `${now.getFullYear()}-${z(now.getMonth() + 1)}-${z(now.getDate())}`;
+  $('#fJam').value = awal.jam || `${z(now.getHours())}:${z(now.getMinutes())}`;
+  $('#fCatatan').value = awal.catatan || '';
+  $('#gCatatan').open = !!awal.catatan;
+  $('#fHapus').hidden = !f.id;
+  $('#fHapus').onclick = () => { tutup($('#trxDlg')); ctx.hapusTransaksi(awal); };
+  $('#fHint').textContent = ''; $('#fSaran').innerHTML = '';
+  $('#fSave').disabled = false;
+  segarkanForm();
+  buka($('#trxDlg'));
+}
+
+async function kirim(ev) {
+  ev.preventDefault();
+  const rd = f.jenis === 'Reksa Dana';
+  const salah = (pesan, el) => { $('#fHint').textContent = pesan; el?.focus(); };
+  let kode = $('#fKode').value.trim(), idSumber = '', mataUang = '', nama = '';
+  if (!kode) return salah(rd ? 'Isi nama reksa dananya' : 'Isi kodenya', $('#fKode'));
+  if (rd) {
+    // reksa dana yang sudah dimiliki: pakai kode lamanya supaya tidak jadi aset ganda
+    const punya = asetCocok();
+    if (punya) kode = punya.kode;
+    else if (!pilihanRd && !f.id) return salah('Pilih reksa dananya dari daftar', $('#fKode'));
+    if (pilihanRd) ({ id: idSumber, mataUang, nama } = pilihanRd);
+  }
+  const unit = bacaAngka($('#fUnit').value), nominal = bacaAngka($('#fNominal').value);
+  if (!unit) return salah('Isi jumlahnya', $('#fUnit'));
+  if (!nominal) return salah('Isi total rupiahnya', $('#fNominal'));
+
+  const btn = $('#fSave'); btn.disabled = true; btn.textContent = 'Menyimpan…';
+  $('#fHint').textContent = '';
+  try {
+    const r = await api('/api/transaksi', {
+      aksi: f.id ? 'ubah' : 'tambah', id: f.id, tipe: f.tipe, jenis: f.jenis, kode, nama, idSumber, mataUang, unit, nominal,
+      tanggal: $('#fTanggal').value, jam: $('#fJam').value, catatan: $('#fCatatan').value,
+      kupon: $('#fKupon').value, jatuhTempo: $('#fJT').value,
+    });
+    tutup($('#trxDlg'));
+    const sebut = rd ? kode : kode.toUpperCase();
+    toast(r.peringatan ? 'Tersimpan. ' + r.peringatan : f.id ? 'Perubahan disimpan' : `${f.tipe} ${sebut.slice(0, 24)} tercatat`);
+    await ctx.muatUlang();
+  } catch (e) { salah(e.message); }
+  btn.disabled = false;
+  bantu();
+}
+
+// ---------- atur aset (harga manual, tautan reksa dana, kupon) ----------
+let diatur = null, taut = null;
+export function bukaAtur(a) {
+  diatur = a; taut = null;
+  const fr = a.jenis === 'Obligasi FR', rd = a.jenis === 'Reksa Dana';
+  $('#asetForm').reset();
+  $('#aJudul').textContent = 'Atur ' + a.kode;
+  $('#aGHarga').hidden = !fr;
+  $('#aGCari').hidden = !rd;
+  $('#aGBond').hidden = !isObligasi(a.jenis);
+  $('#aKupon').value = a.kupon ?? ''; $('#aJT').value = a.jatuhTempo || '';
+  $('#aHint').textContent = ''; $('#aSaran').innerHTML = '';
+  buka($('#asetDlg'));
+}
+
+async function simpanAtur(ev) {
+  ev.preventDefault();
+  const body = { aksi: 'aset', kode: diatur.kode };
+  if (diatur.jenis === 'Reksa Dana') {
+    if (!taut) { $('#aHint').textContent = 'Pilih reksa dana dari daftar'; return; }
+    Object.assign(body, { idSumber: taut.id, nama: taut.nama });
+  } else {
+    Object.assign(body, { harga: bacaAngka($('#aHarga').value) || '', kupon: $('#aKupon').value, jatuhTempo: $('#aJT').value });
+  }
+  const btn = $('#aSave'); btn.disabled = true; btn.textContent = 'Menyimpan…';
+  try {
+    const r = await api('/api/harga', body);
+    tutup($('#asetDlg'));
+    toast(r.peringatan || 'Tersimpan');
+    await ctx.muatUlang();
+  } catch (e) { $('#aHint').textContent = e.message; }
+  btn.disabled = false; btn.textContent = 'Simpan';
+}
+
+// ---------- impor CSV ----------
+let csv = '';
+export function bukaImpor() {
+  $('#iFile').value = ''; $('#iHasil').textContent = '';
+  $('#iSave').disabled = true; $('#iSave').textContent = 'Simpan';
+  buka($('#imporDlg'));
+}
+
+async function periksa() {
+  const file = $('#iFile').files[0];
+  $('#iSave').disabled = true;
+  if (!file) return;
+  $('#iHasil').textContent = 'Memeriksa…';
+  try {
+    csv = await file.text();
+    const r = await api('/api/transaksi', { aksi: 'impor', csv });
+    $('#iHasil').innerHTML = `<p><b>${r.baru}</b> transaksi baru, ${r.duplikat} sudah ada, ${r.jumlahGalat} baris bermasalah.</p>` +
+      r.contoh.map((t) => `<p class="contoh">${esc(`${tgl(t.tanggal)} · ${t.kode} · ${num(t.unit)}`)}<b>${rp(t.nominal)}</b></p>`).join('') +
+      (r.galat.length ? '<ul>' + r.galat.map((g) => `<li>Baris ${g.nomor}: ${esc(g.pesan)}</li>`).join('') + '</ul>' : '');
+    $('#iSave').disabled = !r.baru;
+    $('#iSave').textContent = r.baru ? `Simpan ${r.baru} transaksi` : 'Simpan';
+  } catch (e) { $('#iHasil').textContent = e.message; }
+}
+
+async function simpanImpor() {
+  $('#iSave').disabled = true; $('#iSave').textContent = 'Menyimpan…';
+  try {
+    const r = await api('/api/transaksi', { aksi: 'impor', csv, simpan: true });
+    tutup($('#imporDlg'));
+    toast(`${r.baru} transaksi diimpor. Mengambil harga…`);
+    await ctx.muatUlang();
+    ctx.perbaruiHarga();
+  } catch (e) { $('#iHasil').textContent = e.message; $('#iSave').disabled = false; $('#iSave').textContent = 'Coba lagi'; }
+}
+
+function contohCsv(ev) {
+  ev.preventDefault();
+  const isi = 'Tanggal;Jam;Tipe;Jenis;Kode;Unit;Nominal;Catatan\n2026-05-03;09:30;Beli;Saham ID;BBCA;100;950000;\n2026-06-10;14:00;Beli;ETF;QQQM;0,133;420000;\n';
+  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([isi], { type: 'text/csv' })), download: 'contoh-transaksi.csv' });
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+export function pasangForm(konteks) {
+  ctx = konteks;
+  $('#fJenis').innerHTML = JENIS.map((j) => `<button type="button" class="chip" data-v="${j}">${j}</button>`).join('');
+  $$('#fJenis button').forEach((b) => b.onclick = () => {
+    f.jenis = b.dataset.v; pilihanRd = null;
+    $('#fKode').value = ''; $('#fKupon').value = ''; $('#fSaran').innerHTML = '';
+    segarkanForm();
+  });
+  $$('#tipeSeg button').forEach((b) => b.onclick = () => { f.tipe = b.dataset.v; segarkanForm(); });
+  formatAngka($('#fUnit')); formatAngka($('#fNominal')); formatAngka($('#aHarga'));
+  ['#fUnit', '#fNominal', '#fKode'].forEach((s) => $(s).addEventListener('input', bantu));
+  $('#fKode').addEventListener('change', () => {
+    const s = seri?.[$('#fKode').value.toUpperCase().replace(/[\s-]/g, '')];
+    if (isObligasi(f.jenis) && s?.kupon && !$('#fKupon').value) $('#fKupon').value = s.kupon;
+  });
+  pasangCari($('#fKode'), $('#fSaran'), (x) => { pilihanRd = x; bantu(); }, () => f.jenis === 'Reksa Dana');
+  pasangCari($('#aCari'), $('#aSaran'), (x) => { taut = x; });
+  $('#trxForm').onsubmit = kirim;
+  $('#asetForm').onsubmit = simpanAtur;
+  $('#iFile').onchange = periksa;
+  $('#iSave').onclick = simpanImpor;
+  $('#contohCsv').onclick = contohCsv;
+}

@@ -1,0 +1,12 @@
+# file pribadi: repo ini publik
+*.xlsx
+*.csv
+*.txt
+.backup-ui-v1/
+.impeccable/
+.env
+.env.*
+!.env.example
+.vercel/
+node_modules/
+.localdb/

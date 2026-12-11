@@ -1,0 +1,5 @@
+.localdb
+.env*
+dev
+test
+.impeccable

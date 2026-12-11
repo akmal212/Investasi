@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="id">
+<head><meta charset="UTF-8"><title>Preview lokal (data palsu)</title></head>
+<body>
+<script>
+// Preview lokal: memuat ../index.html apa adanya, tapi google.script.run diganti data palsu.
+// Buka lewat Live Server (bukan klik dua kali), karena memakai fetch().
+const DAY = 86400000, now = Date.now();
+const state = {
+  assets: [
+    {jenis:'ETF',klass:'ETF',kode:'QQQM',nama:'QQQM',unit:0.133,modal:420000,harga:269.5,satuan:'USD',nilai:575000,pl:155000,plPct:.369,noPrice:false,kupon:null,kuponBulan:null,jatuhTempo:'',diperbarui:now},
+    {jenis:'Saham ID',klass:'Saham',kode:'BBCA',nama:'Bank Central Asia',unit:10,modal:950000,harga:9400,satuan:'Rp',nilai:940000,pl:-10000,plPct:-.0105,noPrice:false,kupon:null,kuponBulan:null,jatuhTempo:'',diperbarui:now},
+    {jenis:'Reksa Dana',klass:'Reksa Dana',kode:'Majoris Pasar Uang',nama:'Majoris Pasar Uang Syariah',unit:900,modal:1300000,harga:1510.53,satuan:'Rp',nilai:1359477,pl:59477,plPct:.0457,noPrice:false,kupon:null,kuponBulan:null,jatuhTempo:'',diperbarui:now},
+    {jenis:'SBN Ritel',klass:'Obligasi',kode:'ORI027',nama:'ORI027',unit:2000000,modal:2000000,harga:100,satuan:'% par',nilai:2000000,pl:0,plPct:0,noPrice:false,kupon:6.4,kuponBulan:10667,jatuhTempo:'2029-07-15',diperbarui:0},
+    {jenis:'Obligasi FR',klass:'Obligasi',kode:'FR0098',nama:'FR0098',unit:1000000,modal:1000000,harga:0,satuan:'% par',nilai:1000000,pl:0,plPct:0,noPrice:true,kupon:7.125,kuponBulan:5937,jatuhTempo:'2038-06-15',diperbarui:0},
+  ],
+  transactions: [
+    {id:'t1',tanggal:'2026-11-20',tipe:'Beli',jenis:'ETF',kode:'QQQM',unit:0.133,nominal:420000,catatan:''},
+    {id:'t2',tanggal:'2026-10-02',tipe:'Beli',jenis:'SBN Ritel',kode:'ORI027',unit:2000000,nominal:2000000,catatan:'SIP'},
+  ],
+  history: Array.from({length: 120}, (_, i) => {
+    const t = now - (119 - i) * DAY, modal = 4000000 + i * 40000;
+    return [t, modal * (1.02 + 0.03 * Math.sin(i / 9)) + i * 15000, modal];
+  }),
+};
+const later = (fn, ms = 300) => new Promise(r => setTimeout(r, ms)).then(fn);
+function runner(ok, fail){
+  const api = {
+    withSuccessHandler: f => runner(f, fail),
+    withFailureHandler: f => runner(ok, f),
+    getDashboardData: () => later(() => ok({generatedAt: Date.now(), kurs: 16000, assets: state.assets, transactions: state.transactions, history: state.history})),
+    refreshPrices: () => later(() => ok({updated: 1, failed: ['FR0098: belum ada sumber']}), 600),
+    addTransaction: t => later(() => {
+      if (!(Number(t.unit) > 0)) return fail && fail(new Error('Unit harus lebih dari 0'));
+      state.transactions.unshift({id: 't' + Date.now(), tanggal: t.tanggal, tipe: t.tipe, jenis: t.jenis, kode: String(t.kode).toUpperCase(), unit: +t.unit, nominal: +t.nominal, catatan: t.catatan});
+      ok({ok: true});
+    }),
+    deleteTransaction: id => later(() => { state.transactions = state.transactions.filter(x => x.id !== id); ok({ok: true}); }),
+  };
+  return api;
+}
+window.google = {script: {run: runner()}};
+
+fetch('../index.html').then(r => r.text()).then(html => {
+  document.open(); document.write(html); document.close();
+}).catch(e => document.body.textContent = 'Gagal memuat ../index.html: ' + e + ' — buka lewat Live Server.');
+</script>
+</body>
+</html>
