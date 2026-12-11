@@ -1,7 +1,8 @@
 // Halaman Anggota (admin) dan ganti logo.
 import { $, esc, api, toast, buka, tutup, ikon } from './ui.js';
+import { tr, LOKAL } from './bahasa.js';
 
-const waktu = (ms) => ms ? new Date(ms).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' }) : 'belum pernah';
+const waktu = (ms) => ms ? new Date(ms).toLocaleDateString(LOKAL, { day: 'numeric', month: 'short', year: 'numeric' }) : tr('belum pernah');
 const STATUS = { aktif: 'Aktif', menunggu: 'Belum verifikasi', nonaktif: 'Nonaktif' };
 let anggota = null;
 
@@ -13,12 +14,12 @@ export async function isiAnggota() {
   if (!wadah.isConnected) return;
   wadah.innerHTML = anggota.map((a) => `<div class="orang">
     <div class="o-atas"><span class="avatar">${esc((a.nama || a.username)[0].toUpperCase())}</span>
-      <span class="tengah"><b>${esc(a.nama)}${a.saya ? ' (kamu)' : ''}</b><small>${esc(a.username)} · ${esc(a.email)}</small>
-      <small>${a.admin ? 'Admin' : STATUS[a.status] || a.status} · masuk terakhir ${waktu(a.masuk)}</small></span></div>
+      <span class="tengah"><b>${esc(a.nama)}${a.saya ? tr(' (kamu)') : ''}</b><small>${esc(a.username)} · ${esc(a.email)}</small>
+      <small>${a.admin ? 'Admin' : tr(STATUS[a.status] || a.status)} · ${tr('masuk terakhir {n}', { n: waktu(a.masuk) })}</small></span></div>
     ${a.saya ? '' : `<div class="o-aksi">
-      <button type="button" class="chip" data-act="lihat" data-id="${esc(a.id)}">Lihat portofolio</button>
+      <button type="button" class="chip" data-act="lihat" data-id="${esc(a.id)}">${tr('Lihat portofolio')}</button>
       <button type="button" class="chip" data-act="resetAkun" data-id="${esc(a.id)}">Reset password</button>
-      ${a.admin ? '' : `<button type="button" class="chip" data-act="statusAkun" data-id="${esc(a.id)}" data-v="${a.status === 'aktif' ? 'nonaktif' : 'aktif'}">${a.status === 'aktif' ? 'Nonaktifkan' : 'Aktifkan'}</button>`}
+      ${a.admin ? '' : `<button type="button" class="chip" data-act="statusAkun" data-id="${esc(a.id)}" data-v="${a.status === 'aktif' ? 'nonaktif' : 'aktif'}">${tr(a.status === 'aktif' ? 'Nonaktifkan' : 'Aktifkan')}</button>`}
     </div>`}
   </div>`).join('');
 }
@@ -27,7 +28,7 @@ export async function aksiAnggota(body) {
   try {
     const r = await api('/api/admin', body);
     if (r.link) await navigator.clipboard?.writeText(r.link).catch(() => { });
-    toast(r.link ? 'Email belum disetel. Link reset sudah disalin.' : r.pesan);
+    toast(r.link ? tr('Email belum disetel. Link reset sudah disalin.') : tr(r.pesan));
     await isiAnggota();
   } catch (e) { toast(e.message); }
 }
@@ -65,7 +66,7 @@ export function bukaLogo() {
   dataLogo = '';
   $('#logoFile').value = ''; $('#logoHint').textContent = ''; $('#logoSimpan').disabled = true;
   const url = document.documentElement.dataset.logo;
-  $('#logoPratinjau').innerHTML = url ? `<img src="${esc(url)}" alt="Logo sekarang">` : ikon('impor');
+  $('#logoPratinjau').innerHTML = url ? `<img src="${esc(url)}" alt="${tr('Logo sekarang')}">` : ikon('impor');
   $('#logoHapus').hidden = !url;
   buka($('#logoDlg'));
 }
@@ -76,7 +77,7 @@ async function kirimLogo(body) {
     const r = await api('/api/logo', body);
     tutup($('#logoDlg'));
     tampilkanLogo(Date.now());
-    toast(r.pesan);
+    toast(tr(r.pesan));
   } catch (e) { $('#logoHint').textContent = e.message; }
 }
 
@@ -87,10 +88,10 @@ export function pasangLogo() {
     try {
       const url = await kecilkan(file);
       dataLogo = url.split(',')[1];
-      $('#logoPratinjau').innerHTML = `<img src="${url}" alt="Pratinjau logo">`;
+      $('#logoPratinjau').innerHTML = `<img src="${url}" alt="${tr('Pratinjau logo')}">`;
       $('#logoSimpan').disabled = false;
       $('#logoHint').textContent = '';
-    } catch { $('#logoHint').textContent = 'Gambar tidak bisa dibaca.'; }
+    } catch { $('#logoHint').textContent = tr('Gambar tidak bisa dibaca.'); }
   };
   $('#logoSimpan').onclick = () => kirimLogo({ data: dataLogo });
   $('#logoHapus').onclick = () => kirimLogo({ hapus: true });

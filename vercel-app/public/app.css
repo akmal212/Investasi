@@ -438,3 +438,20 @@ img.logo{width:56px;height:56px;object-fit:contain;flex:none}
   .al .donat{width:136px;height:136px}
   .al-daftar{flex:1}
 }
+
+/* tombol bahasa & tema, di atas setiap halaman */
+.alat{display:flex;justify-content:flex-end;gap:6px;margin-bottom:8px}
+.alat .bulat{width:38px;height:38px;font-size:13px;font-weight:700;text-align:center}
+.alat .ik{width:19px;height:19px}
+/* pantau */
+.ringkasan{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.ringkasan a{background:var(--kartu);border-radius:18px;padding:12px 14px}
+.ringkasan small{display:block;color:var(--redup);font-size:13px}
+.ringkasan b{display:block;font-size:17px;font-weight:600;overflow-wrap:anywhere}
+.ringkasan em{display:block;font-style:normal;font-size:13px}
+.p-cari{margin-bottom:10px}
+.waktu{font-size:13px;color:var(--redup);margin:10px 4px}
+.bulat.dipantau{background:var(--lime);color:#16141f}
+.bulat.dipantau .ik{fill:currentColor}
+@media(min-width:600px){.ringkasan{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:400px){#nav a{min-width:46px}#nav a[aria-current]{padding:0 12px}}

@@ -1,5 +1,6 @@
 // Sheet: tambah/ubah transaksi, atur aset, impor CSV.
 import { $, $$, esc, num, rp, tgl, isObligasi, api, toast, buka, tutup, bacaAngka, tulisAngka, formatAngka } from './ui.js';
+import { tr } from './bahasa.js';
 
 const JENIS = ['Saham ID', 'Saham US', 'ETF', 'Reksa Dana', 'Obligasi FR', 'SBN Ritel'];
 const HINT = {
@@ -40,13 +41,13 @@ function pasangCari(input, box, pilih, aktif = () => true) {
     const q = aktif() ? input.value.trim() : '', ke = ++urutan;
     if (q.length < 3) { box.innerHTML = ''; return; }
     timer = setTimeout(async () => {
-      box.innerHTML = '<p>Mencari…</p>';
+      box.innerHTML = `<p>${tr('Mencari…')}</p>`;
       try {
         const { hasil } = await api('/api/cari?q=' + encodeURIComponent(q));
         if (ke !== urutan) return;
         box.innerHTML = hasil.length ? hasil.map((x, i) => `<button type="button" data-i="${i}">${esc(x.nama)}
-          <small>${esc([x.jenis, x.syariah ? 'syariah' : '', 'NAB ' + (x.mataUang === 'USD' ? '$' : 'Rp ') + num(x.nab, 4), tgl(x.tanggal)].filter(Boolean).join(' · '))}</small></button>`).join('')
-          : '<p>Tidak ditemukan. Coba kata yang lebih pendek.</p>';
+          <small>${esc([x.jenis, x.syariah ? tr('syariah') : '', 'NAB ' + (x.mataUang === 'USD' ? '$' : 'Rp ') + num(x.nab, 4), tgl(x.tanggal)].filter(Boolean).join(' · '))}</small></button>`).join('')
+          : `<p>${tr('Tidak ditemukan. Coba kata yang lebih pendek.')}</p>`;
         $$('button', box).forEach((b) => b.onclick = () => {
           const x = hasil[b.dataset.i];
           input.value = x.nama; box.innerHTML = ''; pilih(x);
@@ -62,11 +63,11 @@ function segarkanForm() {
   $('#trxDlg').dataset.tipe = f.tipe;
   $$('#tipeSeg button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.v === f.tipe));
   $$('#fJenis button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.v === j));
-  $('#lKode').textContent = rd ? 'Nama reksa dana' : b ? 'Seri' : 'Kode saham atau ETF';
-  $('#hKode').textContent = HINT[j];
-  $('#lUnit').textContent = b ? 'Nilai nominal (Rp)' : rd ? 'Unit penyertaan' : 'Lembar';
+  $('#lKode').textContent = tr(rd ? 'Nama reksa dana' : b ? 'Seri' : 'Kode saham atau ETF');
+  $('#hKode').textContent = tr(HINT[j]);
+  $('#lUnit').textContent = tr(b ? 'Nilai nominal (Rp)' : rd ? 'Unit penyertaan' : 'Lembar');
   const masuk = f.tipe === 'Dividen';   // pemasukan: tanpa jumlah unit
-  $('#lNominal').textContent = f.tipe === 'Jual' ? 'Total diterima (Rp)' : masuk ? 'Kupon / dividen diterima (Rp)' : 'Total dibayar (Rp)';
+  $('#lNominal').textContent = tr(f.tipe === 'Jual' ? 'Total diterima (Rp)' : masuk ? 'Kupon / dividen diterima (Rp)' : 'Total dibayar (Rp)');
   $('#fUnit').closest('.f').hidden = masuk;
   $('.angka').classList.toggle('satu', masuk);
   $('#gBond').hidden = !b || masuk;
@@ -90,28 +91,28 @@ function segarkanForm() {
 function bantu() {
   const a = asetCocok(), unit = f.tipe === 'Dividen' ? 0 : bacaAngka($('#fUnit').value), total = bacaAngka($('#fNominal').value);
   const chips = [];
-  if (f.tipe === 'Jual' && a && !f.id) chips.push(['semua', `Jual semua (${num(a.unit)})`]);
+  if (f.tipe === 'Jual' && a && !f.id) chips.push(['semua', tr('Jual semua ({n})', { n: num(a.unit) })]);
   const h = hargaRp(a);
-  if (h && unit && !f.id) chips.push(['harga', `Pakai harga sekarang: ${rp(unit * h)}`]);
+  if (h && unit && !f.id) chips.push(['harga', tr('Pakai harga sekarang: {n}', { n: rp(unit * h) })]);
   let teks = '';
-  if (f.jenis === 'Saham ID' && unit) teks = `${num(unit / 100, 2)} lot`;
-  if (unit && total && !isObligasi(f.jenis)) teks += (teks ? ' · ' : '') + `${rp(total / unit)} per ${f.jenis === 'Reksa Dana' ? 'unit' : 'lembar'}`;
+  if (f.jenis === 'Saham ID' && unit) teks = tr('{n} lot', { n: num(unit / 100, 2) });
+  if (unit && total && !isObligasi(f.jenis)) teks += (teks ? ' · ' : '') + tr(f.jenis === 'Reksa Dana' ? '{n} per unit' : '{n} per lembar', { n: rp(total / unit) });
   $('#fBantu').innerHTML = chips.map(([k, t]) => `<button type="button" class="chip" data-b="${k}">${esc(t)}</button>`).join('') + (teks ? `<span>${esc(teks)}</span>` : '');
   $$('#fBantu button').forEach((x) => x.onclick = () => {
     if (x.dataset.b === 'semua') $('#fUnit').value = tulisAngka(a.unit);
     if (h) $('#fNominal').value = tulisAngka(Math.round(bacaAngka($('#fUnit').value) * h));
     bantu();
   });
-  $('#fSave').textContent = f.id ? 'Simpan perubahan' : (f.tipe === 'Dividen' ? 'Catat pemasukan' : f.tipe) + (total ? ' ' + rp(total) : '');
+  $('#fSave').textContent = f.id ? tr('Simpan perubahan') : tr(f.tipe === 'Dividen' ? 'Catat pemasukan' : f.tipe) + (total ? ' ' + rp(total) : '');
 }
 
 // awal: { tipe, jenis, kode } atau transaksi yang mau diubah
 export function bukaTransaksi(awal = {}) {
   const now = new Date();
   f = { id: awal.id || '', tipe: awal.tipe || 'Beli', jenis: awal.jenis || f.jenis || 'Saham ID' };
-  pilihanRd = null;
+  pilihanRd = awal.rd || null;
   $('#trxForm').reset();
-  $('#trxJudul').textContent = f.id ? 'Ubah transaksi' : 'Transaksi baru';
+  $('#trxJudul').textContent = tr(f.id ? 'Ubah transaksi' : 'Transaksi baru');
   $('#fKode').value = awal.kode || '';
   $('#fUnit').value = tulisAngka(awal.unit);
   $('#fNominal').value = tulisAngka(awal.nominal);
@@ -130,7 +131,7 @@ export function bukaTransaksi(awal = {}) {
 async function kirim(ev) {
   ev.preventDefault();
   const rd = f.jenis === 'Reksa Dana';
-  const salah = (pesan, el) => { $('#fHint').textContent = pesan; el?.focus(); };
+  const salah = (pesan, el) => { $('#fHint').textContent = tr(pesan); el?.focus(); };
   let kode = $('#fKode').value.trim(), idSumber = '', mataUang = '', nama = '';
   if (!kode) return salah(rd ? 'Isi nama reksa dananya' : 'Isi kodenya', $('#fKode'));
   if (rd) {
@@ -144,7 +145,7 @@ async function kirim(ev) {
   if (!unit && f.tipe !== 'Dividen') return salah('Isi jumlahnya', $('#fUnit'));
   if (!nominal) return salah('Isi total rupiahnya', $('#fNominal'));
 
-  const btn = $('#fSave'); btn.disabled = true; btn.textContent = 'Menyimpan…';
+  const btn = $('#fSave'); btn.disabled = true; btn.textContent = tr('Menyimpan…');
   $('#fHint').textContent = '';
   try {
     const r = await api('/api/transaksi', {
@@ -154,7 +155,7 @@ async function kirim(ev) {
     });
     tutup($('#trxDlg'));
     const sebut = rd ? kode : kode.toUpperCase();
-    toast(r.peringatan ? 'Tersimpan. ' + r.peringatan : f.id ? 'Perubahan disimpan' : `${f.tipe === 'Dividen' ? 'Pemasukan' : f.tipe} ${sebut.slice(0, 24)} tercatat`);
+    toast(r.peringatan ? tr('Tersimpan. {n}', { n: tr(r.peringatan) }) : f.id ? tr('Perubahan disimpan') : tr('{t} {k} tercatat', { t: tr(f.tipe === 'Dividen' ? 'Pemasukan' : f.tipe), k: sebut.slice(0, 24) }));
     await ctx.muatUlang();
   } catch (e) { salah(e.message); }
   btn.disabled = false;
@@ -167,7 +168,7 @@ export function bukaAtur(a) {
   diatur = a; taut = null;
   const fr = a.jenis === 'Obligasi FR', rd = a.jenis === 'Reksa Dana';
   $('#asetForm').reset();
-  $('#aJudul').textContent = 'Atur ' + a.kode;
+  $('#aJudul').textContent = tr('Atur {n}', { n: a.kode });
   $('#aGHarga').hidden = !fr;
   $('#aGCari').hidden = !rd;
   $('#aGBond').hidden = !isObligasi(a.jenis);
@@ -180,25 +181,25 @@ async function simpanAtur(ev) {
   ev.preventDefault();
   const body = { aksi: 'aset', kode: diatur.kode };
   if (diatur.jenis === 'Reksa Dana') {
-    if (!taut) { $('#aHint').textContent = 'Pilih reksa dana dari daftar'; return; }
+    if (!taut) { $('#aHint').textContent = tr('Pilih reksa dana dari daftar'); return; }
     Object.assign(body, { idSumber: taut.id, nama: taut.nama });
   } else {
     Object.assign(body, { harga: bacaAngka($('#aHarga').value) || '', kupon: $('#aKupon').value, jatuhTempo: $('#aJT').value });
   }
-  const btn = $('#aSave'); btn.disabled = true; btn.textContent = 'Menyimpan…';
+  const btn = $('#aSave'); btn.disabled = true; btn.textContent = tr('Menyimpan…');
   try {
     const r = await api('/api/harga', body);
     tutup($('#asetDlg'));
-    toast(r.peringatan || 'Tersimpan');
+    toast(tr(r.peringatan || 'Tersimpan'));
     await ctx.muatUlang();
   } catch (e) { $('#aHint').textContent = e.message; }
-  btn.disabled = false; btn.textContent = 'Simpan';
+  btn.disabled = false; btn.textContent = tr('Simpan');
 }
 
 // ---------- target ----------
 const KELAS = ['Saham', 'ETF', 'Reksa Dana', 'Obligasi'];
 const persen = () => KELAS.map((k, i) => Number($('#tPorsi' + i).value) || 0);
-const jumlahPorsi = () => { const j = persen().reduce((a, b) => a + b, 0); $('#tJumlah').textContent = j ? `Jumlah ${num(j, 2)}%` + (Math.abs(j - 100) > 0.01 ? ', harus 100%' : '') : 'Boleh dikosongkan.'; };
+const jumlahPorsi = () => { const j = persen().reduce((a, b) => a + b, 0); $('#tJumlah').textContent = j ? tr('Jumlah {n}%', { n: num(j, 2) }) + (Math.abs(j - 100) > 0.01 ? tr(', harus 100%') : '') : tr('Boleh dikosongkan.'); };
 
 export function bukaTarget() {
   const t = ctx.data().target || { porsi: {} };
@@ -213,15 +214,15 @@ export function bukaTarget() {
 
 async function simpanTarget(ev) {
   ev.preventDefault();
-  const btn = $('#tSave'); btn.disabled = true; btn.textContent = 'Menyimpan…';
+  const btn = $('#tSave'); btn.disabled = true; btn.textContent = tr('Menyimpan…');
   try {
     const p = persen();
     await api('/api/transaksi', { aksi: 'target', total: bacaAngka($('#tTotal').value), tanggal: $('#tTanggal').value, porsi: Object.fromEntries(KELAS.map((k, i) => [k, p[i]])) });
     tutup($('#targetDlg'));
-    toast('Target disimpan');
+    toast(tr('Target disimpan'));
     await ctx.muatUlang();
   } catch (e) { $('#tHint').textContent = e.message; }
-  btn.disabled = false; btn.textContent = 'Simpan target';
+  btn.disabled = false; btn.textContent = tr('Simpan target');
 }
 
 // ---------- impor file (Bibit PDF, Pluang CSV, CSV sendiri) ----------
@@ -229,14 +230,14 @@ let berkas = '';
 export function bukaImpor() {
   berkas = '';
   $('#iFile').value = ''; $('#iHasil').textContent = ''; $('#iIkut').checked = false; $('#iMirip').hidden = true;
-  $('#iSave').disabled = true; $('#iSave').textContent = 'Simpan';
+  $('#iSave').disabled = true; $('#iSave').textContent = tr('Simpan');
   buka($('#imporDlg'));
 }
 
 const keBase64 = (file) => new Promise((ok, no) => {
   const r = new FileReader();
   r.onload = () => ok(String(r.result).split(',')[1] || '');
-  r.onerror = () => no(new Error('File tidak bisa dibaca'));
+  r.onerror = () => no(new Error(tr('File tidak bisa dibaca')));
   r.readAsDataURL(file);
 });
 
@@ -246,9 +247,9 @@ async function periksa() {
   const file = $('#iFile').files[0];
   $('#iSave').disabled = true;
   if (!file) return;
-  $('#iHasil').textContent = 'Membaca file…';
+  $('#iHasil').textContent = tr('Membaca file…');
   try {
-    if (file.size > 2.5 * 1024 * 1024) throw new Error('File terlalu besar (maksimal 2,5 MB).');
+    if (file.size > 2.5 * 1024 * 1024) throw new Error(tr('File terlalu besar (maksimal 2,5 MB).'));
     berkas = await keBase64(file);
     await pratinjau();
   } catch (e) { $('#iHasil').textContent = e.message; }
@@ -258,23 +259,23 @@ async function pratinjau() {
   const r = await kirimImpor(false);
   const n = r.baru + r.diubah;
   $('#iMirip').hidden = !r.mirip;
-  $('#iHasil').innerHTML = `<p>${esc(r.sumber)}: <b>${r.baru}</b> transaksi baru, ${r.duplikat} sudah ada${r.diubah ? `, ${r.diubah} diperbarui` : ''}${r.jumlahGalat ? `, ${r.jumlahGalat} bermasalah` : ''}.</p>` +
-    r.catatan.map((c) => `<p>${esc(c)}</p>`).join('') +
-    r.contoh.map((t) => `<p class="contoh">${esc(`${tgl(t.tanggal)} · ${t.tipe} · ${t.kode}`)}<b>${rp(t.nominal)}</b></p>`).join('') +
-    (r.galat.length ? '<ul>' + r.galat.map((g) => `<li>${g.nomor ? `Baris ${g.nomor}: ` : ''}${esc(g.pesan)}</li>`).join('') + '</ul>' : '');
+  $('#iHasil').innerHTML = `<p>${esc(r.sumber)}: <b>${r.baru}</b> ${tr('transaksi baru')}, ${tr('{n} sudah ada', { n: r.duplikat })}${r.diubah ? tr(', {n} diperbarui', { n: r.diubah }) : ''}${r.jumlahGalat ? tr(', {n} bermasalah', { n: r.jumlahGalat }) : ''}.</p>` +
+    r.catatan.map((c) => `<p>${esc(tr(c))}</p>`).join('') +
+    r.contoh.map((t) => `<p class="contoh">${esc(`${tgl(t.tanggal)} · ${tr(t.tipe)} · ${t.kode}`)}<b>${rp(t.nominal)}</b></p>`).join('') +
+    (r.galat.length ? '<ul>' + r.galat.map((g) => `<li>${g.nomor ? tr('Baris {n}: ', { n: g.nomor }) : ''}${esc(tr(g.pesan))}</li>`).join('') + '</ul>' : '');
   $('#iSave').disabled = !n || r.blok;
-  $('#iSave').textContent = n ? `Simpan ${n} transaksi` : 'Simpan';
+  $('#iSave').textContent = n ? tr('Simpan {n} transaksi', { n }) : tr('Simpan');
 }
 
 async function simpanImpor() {
-  $('#iSave').disabled = true; $('#iSave').textContent = 'Menyimpan…';
+  $('#iSave').disabled = true; $('#iSave').textContent = tr('Menyimpan…');
   try {
     const r = await kirimImpor(true);
     tutup($('#imporDlg'));
-    toast(`${r.baru + r.diubah} transaksi diimpor. Mengambil harga…`);
+    toast(tr('{n} transaksi diimpor. Mengambil harga…', { n: r.baru + r.diubah }));
     await ctx.muatUlang();
     ctx.perbaruiHarga();
-  } catch (e) { $('#iHasil').textContent = e.message; $('#iSave').disabled = false; $('#iSave').textContent = 'Coba lagi'; }
+  } catch (e) { $('#iHasil').textContent = e.message; $('#iSave').disabled = false; $('#iSave').textContent = tr('Coba lagi'); }
 }
 
 function contohCsv(ev) {
@@ -287,7 +288,7 @@ function contohCsv(ev) {
 
 export function pasangForm(konteks) {
   ctx = konteks;
-  $('#fJenis').innerHTML = JENIS.map((j) => `<button type="button" class="chip" data-v="${j}">${j}</button>`).join('');
+  $('#fJenis').innerHTML = JENIS.map((j) => `<button type="button" class="chip" data-v="${j}">${tr(j)}</button>`).join('');
   $$('#fJenis button').forEach((b) => b.onclick = () => {
     f.jenis = b.dataset.v; pilihanRd = null;
     $('#fKode').value = ''; $('#fKupon').value = ''; $('#fSaran').innerHTML = '';
@@ -295,7 +296,7 @@ export function pasangForm(konteks) {
   });
   $$('#tipeSeg button').forEach((b) => b.onclick = () => { f.tipe = b.dataset.v; segarkanForm(); });
   formatAngka($('#fUnit')); formatAngka($('#fNominal')); formatAngka($('#aHarga')); formatAngka($('#tTotal'));
-  $('#tPorsi').innerHTML = KELAS.map((k, i) => `<div class="f"><label for="tPorsi${i}">${k} (%)</label><input id="tPorsi${i}" type="number" inputmode="decimal" min="0" max="100" step="any" placeholder="0"></div>`).join('');
+  $('#tPorsi').innerHTML = KELAS.map((k, i) => `<div class="f"><label for="tPorsi${i}">${tr(k)} (%)</label><input id="tPorsi${i}" type="number" inputmode="decimal" min="0" max="100" step="any" placeholder="0"></div>`).join('');
   $('#tPorsi').addEventListener('input', jumlahPorsi);
   $('#targetForm').onsubmit = simpanTarget;
   ['#fUnit', '#fNominal', '#fKode'].forEach((s) => $(s).addEventListener('input', bantu));

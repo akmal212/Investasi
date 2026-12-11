@@ -107,7 +107,11 @@ Spreadsheet lama **Investasi DB** otomatis dipindah menjadi `Data/<admin>/Portof
 
 Tulis seri ritel lengkap dengan tenornya (`ORI027T3`, `SR022T5`, `SBR014T2`).
 
-Yahoo, Pasardana, PHEI, dan DJPPR bukan API resmi, jadi bisa berubah sewaktu-waktu. Kalau satu gagal, harga terakhir tetap dipakai. Syarat PHEI melarang menyebarkan ulang datanya tanpa izin, jadi pakai aplikasi ini untuk diri sendiri saja.
+Cron memperbarui harga portofolio sekitar 10.00, 13.00, 16.30, 19.00, dan 04.30 WIB (di paket Hobby bisa meleset sampai 1 jam).
+
+Tab Pantau memakai sumber yang sama, ditambah pencarian Yahoo, harga logam dunia dari Yahoo (futures, dikonversi ke rupiah), dan harga emas Antam dari halaman anekalogam.co.id (harga pengecer). Harga diambil saat tab dibuka: saham dan logam disimpan 15 menit, lainnya 6 jam.
+
+Yahoo, Pasardana, Aneka Logam, PHEI, dan DJPPR bukan API resmi, jadi bisa berubah sewaktu-waktu. Kalau satu gagal, harga terakhir tetap dipakai. Syarat PHEI melarang menyebarkan ulang datanya tanpa izin, jadi pakai aplikasi ini untuk diri sendiri saja.
 
 ## Mencoba di komputer
 

@@ -1,8 +1,9 @@
 // Grafik SVG: lilin (saham/ETF), garis (reksa dana, portofolio), dan grafik mini.
 import { $, esc, num, rp, api, tersembunyi, WARNA } from './ui.js';
+import { tr, LOKAL } from './bahasa.js';
 
 export const ringkas = (v) => tersembunyi() ? '•••' : Math.abs(v) >= 1e9 ? num(v / 1e9, 2) + 'M' : Math.abs(v) >= 1e6 ? num(v / 1e6, 2) + 'jt' : num(v, v < 1000 ? 2 : 0);
-const hari = (t) => new Date(t).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: '2-digit' });
+const hari = (t) => new Date(t).toLocaleDateString(LOKAL, { day: 'numeric', month: 'short', year: '2-digit' });
 
 // titik lilin: [t,o,h,l,c]; garis: [t,v] atau [t,v,pembanding]
 export function gambar(el, titik, { lilin = false, format = ringkas } = {}) {
@@ -41,7 +42,7 @@ export function gambar(el, titik, { lilin = false, format = ringkas } = {}) {
     <text class="label-teks" x="${lebar + 2 + (kanan - 2) / 2}" y="${y(akhir) + 4}" text-anchor="middle">${format(akhir)}</text>
     <line class="silang" y1="0" y2="${H}" x1="-9" x2="-9"/>`;
 
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="Grafik harga, terakhir ${format(akhir)}">${isi}</svg><div class="baca" hidden></div>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${tr('Grafik harga, terakhir {n}', { n: format(akhir) })}">${isi}</svg><div class="baca" hidden></div>`;
 
   const garis = $('.silang', el), baca = $('.baca', el);
   const gerak = (ev) => {
@@ -51,8 +52,8 @@ export function gambar(el, titik, { lilin = false, format = ringkas } = {}) {
     const p = titik[i];
     garis.setAttribute('x1', x(i)); garis.setAttribute('x2', x(i));
     baca.hidden = false;
-    baca.textContent = lilin ? `${hari(p[0])}  buka ${format(p[1])}  tinggi ${format(p[2])}  rendah ${format(p[3])}  tutup ${format(p[4])}`
-      : `${hari(p[0])}  ${format(p[1])}` + (p[2] > 0 ? `  modal ${format(p[2])}` : '');
+    baca.textContent = lilin ? `${hari(p[0])}  ${tr('buka')} ${format(p[1])}  ${tr('tinggi')} ${format(p[2])}  ${tr('rendah')} ${format(p[3])}  ${tr('tutup')} ${format(p[4])}`
+      : `${hari(p[0])}  ${format(p[1])}` + (p[2] > 0 ? `  ${tr('modal')} ${format(p[2])}` : '');
   };
   const selesai = () => { baca.hidden = true; garis.setAttribute('x1', -9); garis.setAttribute('x2', -9); };
   el.onpointermove = el.onpointerdown = gerak;
@@ -75,20 +76,20 @@ export function donat(data) {
   let jalan = 0;
   const busur = data.filter((d) => d.nilai).map((d) => {
     const p = d.nilai / total * K;
-    const c = `<circle r="${R}" cx="70" cy="70" style="stroke:${WARNA[d.nama]}" stroke-dasharray="${Math.max(p - sela, 0.5)} ${K}" stroke-dashoffset="${-jalan}"><title>${esc(d.nama)} ${(d.nilai / total * 100).toFixed(1)}%</title></circle>`;
+    const c = `<circle r="${R}" cx="70" cy="70" style="stroke:${WARNA[d.nama]}" stroke-dasharray="${Math.max(p - sela, 0.5)} ${K}" stroke-dashoffset="${-jalan}"><title>${esc(tr(d.nama))} ${(d.nilai / total * 100).toFixed(1)}%</title></circle>`;
     jalan += p;
     return c;
   }).join('');
-  return `<svg class="donat" viewBox="0 0 140 140" role="img" aria-label="Alokasi aset"><g transform="rotate(-90 70 70)">${busur}</g>
+  return `<svg class="donat" viewBox="0 0 140 140" role="img" aria-label="${tr('Alokasi aset')}"><g transform="rotate(-90 70 70)">${busur}</g>
     <text x="70" y="68">${esc(tersembunyi() ? 'Rp •••' : 'Rp ' + ringkas(total))}</text><text x="70" y="86" class="kecil">total</text></svg>`;
 }
 
 // Batang per bulan. data = [{ bulan: 'YYYY-MM', nilai }]. Ketuk batang untuk melihat angkanya.
 export function batang(data, judul) {
   const maks = Math.max(...data.map((d) => d.nilai));
-  const nama = (b, opsi) => new Date(b + '-15T12:00:00').toLocaleDateString('id-ID', opsi);
+  const nama = (b, opsi) => new Date(b + '-15T12:00:00').toLocaleDateString(LOKAL, opsi);
   const total = data.reduce((s, d) => s + d.nilai, 0);
-  const awal = `${rp(total)} dalam 12 bulan`;
+  const awal = tr('{n} dalam 12 bulan', { n: rp(total) });
   return `<div class="batang" role="group" aria-label="${esc(judul)}"><p class="ket" data-awal="${esc(awal)}">${esc(awal)}</p><div class="tiang">${data.map((d) => {
     const teks = `${nama(d.bulan, { month: 'long', year: 'numeric' })}: ${rp(d.nilai)}`;
     return `<button type="button" data-act="batang" data-teks="${esc(teks)}" title="${esc(teks)}" aria-label="${esc(teks)}"><i style="height:${maks ? Math.max(d.nilai / maks * 100, d.nilai ? 6 : 0) : 0}%"></i><small>${esc(nama(d.bulan, { month: 'narrow' }))}</small></button>`;

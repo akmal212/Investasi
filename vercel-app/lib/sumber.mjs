@@ -49,11 +49,33 @@ export async function riwayatYahoo(symbol, rentang) {
   return {
     titik,
     info: {
-      nama: m.longName || m.shortName || '', bursa: m.fullExchangeName || '', perubahan: (m.regularMarketChangePercent ?? 0) / 100,
+      nama: m.longName || m.shortName || '', bursa: m.fullExchangeName || '', mataUang: m.currency || '', tipe: m.instrumentType || '',
+      harga: m.regularMarketPrice, waktu: (m.regularMarketTime || 0) * 1000, perubahan: (m.regularMarketChangePercent ?? 0) / 100,
       hari: [m.regularMarketDayLow, m.regularMarketDayHigh], tahun: [m.fiftyTwoWeekLow, m.fiftyTwoWeekHigh], volume: m.regularMarketVolume,
     },
   };
 }
+
+// Cari saham, ETF, dan indeks berdasarkan nama atau kode.
+export async function cariYahoo(q) {
+  const p = new URLSearchParams({ q, quotesCount: '10', newsCount: '0' });
+  const j = await (await ambil(cfg().yahooCariUrl + '?' + p, 'Yahoo')).json();
+  return (j?.quotes || []).filter((x) => ['EQUITY', 'ETF', 'INDEX'].includes(x.quoteType))
+    .map((x) => ({ simbol: x.symbol, nama: x.longname || x.shortname || x.symbol, bursa: x.exchDisp || '', tipe: x.quoteType }));
+}
+
+// ---- Emas Antam (halaman Aneka Logam, pengecer) ----
+export function uraiAntam(html) {
+  const angka = (s) => Number(String(s || '').replace(/[^\d]/g, ''));
+  const jual = Math.round(Number(/data-gram="1gram"[\s\S]{0,300}?data-price="([\d.]+)"/.exec(html)?.[1]));
+  const beli = angka(/Harga Beli[\s\S]{0,300}?class="tprice">([^<]+)</.exec(html)?.[1]);
+  if (!(jual > 0 && beli > 0)) throw new Error('Harga emas Antam tidak ditemukan');
+  const t = /Terakhir Diperbarui:[\s\S]{0,120}?(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/.exec(html);
+  const bulan = t && BULAN[t[2].slice(0, 3).toLowerCase()];
+  return { jual, beli, tanggal: bulan ? `${t[3]}-${String(bulan).padStart(2, '0')}-${t[1].padStart(2, '0')}` : '' };
+}
+
+export const hargaAntam = async () => uraiAntam(await (await ambil(cfg().antamUrl, 'Aneka Logam')).text());
 
 // ---- Kurs USD/IDR (exchangerate-api) ----
 export async function kursUsd() {

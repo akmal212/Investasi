@@ -9,7 +9,7 @@ const FUNDS = [
   { Id: 2310, Name: 'Majoris Pasar Uang Indonesia', Type: 3, Currency: 0, Sharia: false, NetAssetValue: 1661.6041, LastUpdate: '2026-12-10T00:00:00' },
   { Id: 77, Name: 'Contoh Saham Dollar', Type: 1, Currency: 1, Sharia: false, NetAssetValue: 1.5, LastUpdate: '2026-12-10T00:00:00' },
 ];
-const YAHOO = { 'BBCA.JK': 6025, QQQM: 260.51, AAPL: 200 };
+const YAHOO = { 'BBCA.JK': 6025, QQQM: 260.51, AAPL: 200, '^JKSE': 5200, '^GSPC': 6900, 'IDR=X': 18000, 'GC=F': 3700, 'SI=F': 43, 'PL=F': 1280, 'PA=F': 890, 'HG=F': 5.5, 'ALI=F': 2700 };
 
 const hari = (n) => Array.from({ length: n }, (_, i) => Math.floor(Date.now() / 1000) - (n - 1 - i) * 86400);
 
@@ -47,7 +47,7 @@ export async function startMock(port) {
     if (path === '/mail') { state.mail.push(JSON.parse(raw)); return send(200, {}); }
 
     // ---- sumber harga ----
-    const sumber = /^\/(yahoo|kurs|pasardana|phei|djppr)(?:\/(.*))?$/.exec(path);
+    const sumber = /^\/(yahoo|cari|antam|kurs|pasardana|phei|djppr)(?:\/(.*))?$/.exec(path);
     if (sumber) {
       const [, nama, sisa] = sumber;
       if (state.down.has(nama)) return send(503, { error: 'down' });
@@ -69,10 +69,16 @@ export async function startMock(port) {
           q.open.push(o); q.close.push(c); q.high.push(Math.max(o, c) * 1.012); q.low.push(Math.min(o, c) * 0.988);
         }
         return send(200, { chart: { result: [{
-          meta: { instrumentType: /^(QQQ|QQQM|SPY|VOO|VTI|VEA|SOXX)$/.test(sisa) ? 'ETF' : 'EQUITY', regularMarketPrice: p, regularMarketTime: 1796894002, longName: 'Contoh ' + sisa, fullExchangeName: 'Jakarta', regularMarketChangePercent: 2.55, regularMarketDayLow: p * 0.98, regularMarketDayHigh: p * 1.01, fiftyTwoWeekLow: p * 0.7, fiftyTwoWeekHigh: p * 1.35, regularMarketVolume: 93600300 },
+          meta: { instrumentType: /^(QQQ|QQQM|SPY|VOO|VTI|VEA|SOXX)$/.test(sisa) ? 'ETF' : sisa[0] === '^' ? 'INDEX' : 'EQUITY', currency: /\.JK$|^IDR=X$|^\^JKSE$/.test(sisa) ? 'IDR' : 'USD', regularMarketPrice: p, regularMarketTime: 1796894002, longName: 'Contoh ' + sisa, fullExchangeName: 'Jakarta', regularMarketChangePercent: 2.55, regularMarketDayLow: p * 0.98, regularMarketDayHigh: p * 1.01, fiftyTwoWeekLow: p * 0.7, fiftyTwoWeekHigh: p * 1.35, regularMarketVolume: 93600300 },
           timestamp: hari(n), indicators: { quote: [q] },
         }] } });
       }
+      if (nama === 'cari') {
+        const q = (u.searchParams.get('q') || '').toLowerCase();
+        return send(200, { quotes: [['BBCA.JK', 'Bank Central Asia Tbk', 'Jakarta', 'EQUITY'], ['AAPL', 'Apple Inc.', 'NASDAQ', 'EQUITY'], ['QQQM', 'Invesco NASDAQ 100 ETF', 'NASDAQ', 'ETF']]
+          .filter((x) => (x[0] + ' ' + x[1]).toLowerCase().includes(q)).map(([symbol, longname, exchDisp, quoteType]) => ({ symbol, longname, exchDisp, quoteType })) });
+      }
+      if (nama === 'antam') return send(200, fixture('antam.html'), 'text/html');
       if (nama === 'kurs') { state.kursDipanggil++; return send(200, { conversion_rates: { IDR: 16500 } }); }
       if (nama === 'pasardana') {
         const q = (u.searchParams.get('Keywords') || '').toLowerCase();
@@ -166,5 +172,5 @@ export const envMock = (url) => ({
   GOOGLE_CLIENT_ID: 'dev', GOOGLE_CLIENT_SECRET: 'dev', SESSION_SECRET: 'rahasia-lokal-minimal-16', CRON_SECRET: 'cron-lokal',
   ADMIN_EMAILS: 'saya@contoh.com', MAIL_TEST_URL: url + '/mail', GOOGLE_UPLOAD_API: url + '/upload', EXCHANGERATE_API_KEY: 'dev',
   GOOGLE_AUTH_URL: url + '/auth', GOOGLE_TOKEN_URL: url + '/token', GOOGLE_DRIVE_API: url + '/drive', GOOGLE_SHEETS_API: url + '/sheets',
-  YAHOO_URL: url + '/yahoo', KURS_URL: url + '/kurs', PASARDANA_URL: url + '/pasardana', PASARDANA_SNAPSHOT_URL: url + '/pasardana/snapshot', PHEI_URL: url + '/phei', DJPPR_URL: url + '/djppr',
+  YAHOO_URL: url + '/yahoo', YAHOO_CARI_URL: url + '/cari', ANTAM_URL: url + '/antam', KURS_URL: url + '/kurs', PASARDANA_URL: url + '/pasardana', PASARDANA_SNAPSHOT_URL: url + '/pasardana/snapshot', PHEI_URL: url + '/phei', DJPPR_URL: url + '/djppr',
 });

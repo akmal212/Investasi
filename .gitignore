@@ -12,3 +12,6 @@ node_modules/
 .localdb/
 *.pdf
 client_secret*.json
+
+# hasil graphify: lokal saja, repo ini publik
+graphify-out/

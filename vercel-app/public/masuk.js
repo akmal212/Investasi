@@ -1,5 +1,6 @@
 // Halaman masuk: masuk, daftar, lupa password, reset password.
 import { $, $$, api } from './ui.js';
+import { tr } from './bahasa.js';
 
 const JUDUL = {
   masuk: 'Semua investasimu, satu angka.',
@@ -11,7 +12,7 @@ const JUDUL = {
 export function modeMasuk(mode, pesan = '', galat = '') {
   const el = $('#login');
   el.dataset.mode = mode;
-  $('#loginJudul').textContent = JUDUL[mode];
+  $('#loginJudul').textContent = tr(JUDUL[mode]);
   $$('#login form').forEach((f) => { f.hidden = f.dataset.mode !== mode; });
   $('#loginPesan').textContent = pesan;
   $('#loginHint').textContent = galat;
@@ -34,7 +35,7 @@ export function pasangMasuk(sesudahMasuk) {
       else {
         form.reset();
         if (mode === 'reset') history.replaceState(null, '', '/');
-        modeMasuk('masuk', r.pesan);
+        modeMasuk('masuk', tr(r.pesan));
       }
     } catch (e) { $('#loginHint').textContent = e.message; }
     btn.disabled = false;
@@ -46,6 +47,6 @@ export function bacaPengalihan() {
   const q = new URLSearchParams(location.search);
   const pesan = q.get('pesan') || '', galat = q.get('galat') || '';
   if (pesan || galat) history.replaceState(null, '', location.pathname + location.hash);
-  modeMasuk(tokenReset() ? 'reset' : 'masuk', pesan, galat);
+  modeMasuk(tokenReset() ? 'reset' : 'masuk', tr(pesan), tr(galat));
   return !!tokenReset();
 }

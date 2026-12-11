@@ -1,5 +1,11 @@
 {
-  "crons": [{ "path": "/api/cron", "schedule": "0 12 * * *" }],
+  "crons": [
+    { "path": "/api/cron", "schedule": "0 3 * * *" },
+    { "path": "/api/cron", "schedule": "0 6 * * *" },
+    { "path": "/api/cron", "schedule": "30 9 * * *" },
+    { "path": "/api/cron", "schedule": "0 12 * * *" },
+    { "path": "/api/cron", "schedule": "30 21 * * *" }
+  ],
   "headers": [
     {
       "source": "/(.*)",

@@ -20,6 +20,8 @@ export function cfg() {
     uploadApi: env('GOOGLE_UPLOAD_API', 'https://www.googleapis.com/upload/drive/v3'),
     sheetsApi: env('GOOGLE_SHEETS_API', 'https://sheets.googleapis.com/v4'),
     yahooUrl: env('YAHOO_URL', 'https://query1.finance.yahoo.com/v8/finance/chart'),
+    yahooCariUrl: env('YAHOO_CARI_URL', 'https://query1.finance.yahoo.com/v1/finance/search'),
+    antamUrl: env('ANTAM_URL', 'https://anekalogam.co.id/id'),
     kursUrl: env('KURS_URL', 'https://v6.exchangerate-api.com/v6'),
     pasardanaUrl: env('PASARDANA_URL', 'https://pasardana.id/api/FundSearchResult/GetAll'),
     snapshotUrl: env('PASARDANA_SNAPSHOT_URL', 'https://pasardana.id/api/FundService/GetSnapshot'),
