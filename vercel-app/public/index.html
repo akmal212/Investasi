@@ -63,10 +63,16 @@
   <div class="melihat" id="melihat" hidden><span></span><button type="button" data-act="kembaliSaya">Kembali ke punyaku</button></div>
   <main id="view"><div class="rangka"></div><div class="rangka pendek"></div><div class="rangka"></div></main>
   <nav id="nav" aria-label="Menu utama">
+    <div class="merek"><span class="lambang" id="lambang">I</span><b>Investasi</b></div>
     <a href="#/" data-h="beranda" data-ikon="beranda"><span>Beranda</span></a>
     <a href="#/portofolio" data-h="portofolio" data-ikon="porto"><span>Portofolio</span></a>
     <a href="#/transaksi" data-h="transaksi" data-ikon="trx"><span>Transaksi</span></a>
     <a href="#/lainnya" data-h="lainnya" data-ikon="lain"><span>Lainnya</span></a>
+    <div class="nav-aksi">
+      <button type="button" class="btn lime" data-act="beli">Catat transaksi</button>
+      <button type="button" class="btn" data-act="impor">Impor riwayat</button>
+    </div>
+    <div class="nav-akun" id="navAkun"></div>
   </nav>
 </div>
 
@@ -74,7 +80,7 @@
 <dialog class="sheet" id="trxDlg" aria-labelledby="trxJudul">
   <form id="trxForm" novalidate>
     <div class="s-atas"><h3 id="trxJudul">Transaksi baru</h3><button type="button" class="bulat" data-close data-ikon="tutup" aria-label="Tutup"></button></div>
-    <div class="seg" id="tipeSeg" role="group"><button type="button" data-v="Beli">Beli</button><button type="button" data-v="Jual">Jual</button></div>
+    <div class="seg" id="tipeSeg" role="group"><button type="button" data-v="Beli">Beli</button><button type="button" data-v="Jual">Jual</button><button type="button" data-v="Dividen">Pemasukan</button></div>
     <div class="chips" id="fJenis" role="group" aria-label="Jenis aset"></div>
     <div class="f"><label for="fKode" id="lKode">Kode</label>
       <input id="fKode" autocomplete="off" list="kodeList">
@@ -116,6 +122,20 @@
     </div>
     <div class="hint" id="aHint" role="alert"></div>
     <button class="btn lime" type="submit" id="aSave">Simpan</button>
+  </form>
+</dialog>
+
+<!-- target -->
+<dialog class="sheet" id="targetDlg" aria-labelledby="tJudul">
+  <form id="targetForm" novalidate>
+    <div class="s-atas"><h3 id="tJudul">Target</h3><button type="button" class="bulat" data-close data-ikon="tutup" aria-label="Tutup"></button></div>
+    <div class="f"><label for="tTotal">Target nilai portofolio (Rp)</label><input id="tTotal" inputmode="decimal" autocomplete="off" placeholder="100.000.000"></div>
+    <div class="f"><label for="tTanggal">Ingin tercapai pada (boleh kosong)</label><input id="tTanggal" type="date"></div>
+    <p class="catatan">Porsi yang kamu inginkan per jenis aset.</p>
+    <div class="dua-f" id="tPorsi"></div>
+    <p class="catatan" id="tJumlah" role="status"></p>
+    <div class="hint" id="tHint" role="alert"></div>
+    <button class="btn lime" type="submit" id="tSave">Simpan target</button>
   </form>
 </dialog>
 

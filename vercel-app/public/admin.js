@@ -41,6 +41,8 @@ export function tampilkanLogo(versi = '') {
     document.querySelectorAll('img.logo').forEach((el) => { el.hidden = !ada; if (ada) el.src = url; });
     $('#favicon').href = ada ? url : 'data:,';
     document.documentElement.dataset.logo = ada ? url : '';
+    const lambang = $('#lambang');   // logo di sidebar laptop
+    if (lambang) lambang.innerHTML = ada ? `<img src="${url}" alt="">` : 'I';
   };
   img.onload = () => pasang(true);
   img.onerror = () => pasang(false);

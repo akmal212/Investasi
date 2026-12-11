@@ -2,6 +2,7 @@
 import { gabungAset, posisi, unitDipegang, susunAset, ringkas, waktuJakarta } from './hitung.mjs';
 import { hargaYahoo, kursUsd, navReksadana, cariReksadana, dataPhei, dataDjppr, seriBaku } from './sumber.mjs';
 
+export const BELUM_ADA = 'belum ada di bursa';
 const KUPON_MENGAMBANG = /^(SBR|ST|SWR)/;
 
 // Sekali panggil per sumber (dan per simbol) walaupun dipakai banyak aset atau banyak user.
@@ -21,7 +22,13 @@ async function perbaruiSatu(a, sumber) {
 
   if (a.jenis === 'Saham ID' || a.jenis === 'Saham US' || a.jenis === 'ETF') {
     const symbol = a.jenis === 'Saham ID' ? a.kode + '.JK' : a.kode.replace(/\./g, '-');
-    const h = await sumber.yahoo(symbol);
+    let h;
+    try { h = await sumber.yahoo(symbol); }
+    catch (e) {
+      // 404 pada aset yang belum pernah punya harga: IPO belum tercatat (atau salah kode)
+      if (e.kode !== 404 || a.harga > 0) throw e;
+      return Object.assign(a, { sumberHarga: BELUM_ADA });
+    }
     return Object.assign(a, { harga: h.harga, tanggalHarga: h.tanggal, sumberHarga: 'Yahoo' });
   }
 
@@ -64,20 +71,22 @@ async function perbaruiSatu(a, sumber) {
   return a;
 }
 
-// hanya = daftar kode (opsional). Mengembalikan {updated, failed[]}
+// hanya = daftar kode (opsional). Mengembalikan {updated, failed[], belum[]}
 export async function perbaruiHarga(db, hanya, sumber = buatSumber()) {
   const data = await db.baca();
   const aset = gabungAset(data.transaksi, data.aset);
   const pos = posisi(data.transaksi);
   const target = aset.filter((a) => unitDipegang(pos.get(a.kode)) > 0 && (!hanya || hanya.includes(a.kode)));
-  const failed = [];
+  const failed = [], belum = [];
   let updated = 0;
 
   // Berurutan supaya tidak memicu pembatasan (rate limit) di sumbernya.
   for (const a of target) {
     try {
       const baru = await perbaruiSatu({ ...a }, sumber);   // salinan: gagal di tengah tidak mengubah aset
-      if (baru) { Object.assign(a, baru); updated++; }
+      if (!baru) continue;
+      Object.assign(a, baru);
+      if (a.sumberHarga === BELUM_ADA) belum.push(a.kode); else updated++;
     } catch (e) { failed.push(a.kode + ': ' + e.message); }
   }
 
@@ -93,7 +102,7 @@ export async function perbaruiHarga(db, hanya, sumber = buatSumber()) {
   }
 
   await db.tulis('Aset', aset);
-  return { updated, failed };
+  return { updated, failed, belum };
 }
 
 // Satu baris per hari; dijalankan ulang di hari yang sama = ditimpa.

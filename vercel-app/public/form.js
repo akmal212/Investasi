@@ -65,8 +65,11 @@ function segarkanForm() {
   $('#lKode').textContent = rd ? 'Nama reksa dana' : b ? 'Seri' : 'Kode saham atau ETF';
   $('#hKode').textContent = HINT[j];
   $('#lUnit').textContent = b ? 'Nilai nominal (Rp)' : rd ? 'Unit penyertaan' : 'Lembar';
-  $('#lNominal').textContent = f.tipe === 'Jual' ? 'Total diterima (Rp)' : 'Total dibayar (Rp)';
-  $('#gBond').hidden = !b;
+  const masuk = f.tipe === 'Dividen';   // pemasukan: tanpa jumlah unit
+  $('#lNominal').textContent = f.tipe === 'Jual' ? 'Total diterima (Rp)' : masuk ? 'Kupon / dividen diterima (Rp)' : 'Total dibayar (Rp)';
+  $('#fUnit').closest('.f').hidden = masuk;
+  $('.angka').classList.toggle('satu', masuk);
+  $('#gBond').hidden = !b || masuk;
   $('#fKode').style.textTransform = rd ? 'none' : 'uppercase';
 
   // pintasan: aset yang sudah dimiliki
@@ -85,7 +88,7 @@ function segarkanForm() {
 
 // Baris bantuan di bawah angka + tulisan tombol.
 function bantu() {
-  const a = asetCocok(), unit = bacaAngka($('#fUnit').value), total = bacaAngka($('#fNominal').value);
+  const a = asetCocok(), unit = f.tipe === 'Dividen' ? 0 : bacaAngka($('#fUnit').value), total = bacaAngka($('#fNominal').value);
   const chips = [];
   if (f.tipe === 'Jual' && a && !f.id) chips.push(['semua', `Jual semua (${num(a.unit)})`]);
   const h = hargaRp(a);
@@ -99,7 +102,7 @@ function bantu() {
     if (h) $('#fNominal').value = tulisAngka(Math.round(bacaAngka($('#fUnit').value) * h));
     bantu();
   });
-  $('#fSave').textContent = f.id ? 'Simpan perubahan' : f.tipe + (total ? ' ' + rp(total) : '');
+  $('#fSave').textContent = f.id ? 'Simpan perubahan' : (f.tipe === 'Dividen' ? 'Catat pemasukan' : f.tipe) + (total ? ' ' + rp(total) : '');
 }
 
 // awal: { tipe, jenis, kode } atau transaksi yang mau diubah
@@ -134,11 +137,11 @@ async function kirim(ev) {
     // reksa dana yang sudah dimiliki: pakai kode lamanya supaya tidak jadi aset ganda
     const punya = asetCocok();
     if (punya) kode = punya.kode;
-    else if (!pilihanRd && !f.id) return salah('Pilih reksa dananya dari daftar', $('#fKode'));
+    else if (!pilihanRd && !f.id && f.tipe !== 'Dividen') return salah('Pilih reksa dananya dari daftar', $('#fKode'));
     if (pilihanRd) ({ id: idSumber, mataUang, nama } = pilihanRd);
   }
   const unit = bacaAngka($('#fUnit').value), nominal = bacaAngka($('#fNominal').value);
-  if (!unit) return salah('Isi jumlahnya', $('#fUnit'));
+  if (!unit && f.tipe !== 'Dividen') return salah('Isi jumlahnya', $('#fUnit'));
   if (!nominal) return salah('Isi total rupiahnya', $('#fNominal'));
 
   const btn = $('#fSave'); btn.disabled = true; btn.textContent = 'Menyimpan…';
@@ -151,7 +154,7 @@ async function kirim(ev) {
     });
     tutup($('#trxDlg'));
     const sebut = rd ? kode : kode.toUpperCase();
-    toast(r.peringatan ? 'Tersimpan. ' + r.peringatan : f.id ? 'Perubahan disimpan' : `${f.tipe} ${sebut.slice(0, 24)} tercatat`);
+    toast(r.peringatan ? 'Tersimpan. ' + r.peringatan : f.id ? 'Perubahan disimpan' : `${f.tipe === 'Dividen' ? 'Pemasukan' : f.tipe} ${sebut.slice(0, 24)} tercatat`);
     await ctx.muatUlang();
   } catch (e) { salah(e.message); }
   btn.disabled = false;
@@ -190,6 +193,35 @@ async function simpanAtur(ev) {
     await ctx.muatUlang();
   } catch (e) { $('#aHint').textContent = e.message; }
   btn.disabled = false; btn.textContent = 'Simpan';
+}
+
+// ---------- target ----------
+const KELAS = ['Saham', 'ETF', 'Reksa Dana', 'Obligasi'];
+const persen = () => KELAS.map((k, i) => Number($('#tPorsi' + i).value) || 0);
+const jumlahPorsi = () => { const j = persen().reduce((a, b) => a + b, 0); $('#tJumlah').textContent = j ? `Jumlah ${num(j, 2)}%` + (Math.abs(j - 100) > 0.01 ? ', harus 100%' : '') : 'Boleh dikosongkan.'; };
+
+export function bukaTarget() {
+  const t = ctx.data().target || { porsi: {} };
+  $('#targetForm').reset();
+  $('#tTotal').value = t.total ? tulisAngka(t.total) : '';
+  $('#tTanggal').value = t.tanggal || '';
+  KELAS.forEach((k, i) => { $('#tPorsi' + i).value = t.porsi?.[k] ?? ''; });
+  $('#tHint').textContent = '';
+  jumlahPorsi();
+  buka($('#targetDlg'));
+}
+
+async function simpanTarget(ev) {
+  ev.preventDefault();
+  const btn = $('#tSave'); btn.disabled = true; btn.textContent = 'Menyimpan…';
+  try {
+    const p = persen();
+    await api('/api/transaksi', { aksi: 'target', total: bacaAngka($('#tTotal').value), tanggal: $('#tTanggal').value, porsi: Object.fromEntries(KELAS.map((k, i) => [k, p[i]])) });
+    tutup($('#targetDlg'));
+    toast('Target disimpan');
+    await ctx.muatUlang();
+  } catch (e) { $('#tHint').textContent = e.message; }
+  btn.disabled = false; btn.textContent = 'Simpan target';
 }
 
 // ---------- impor file (Bibit PDF, Pluang CSV, CSV sendiri) ----------
@@ -262,7 +294,10 @@ export function pasangForm(konteks) {
     segarkanForm();
   });
   $$('#tipeSeg button').forEach((b) => b.onclick = () => { f.tipe = b.dataset.v; segarkanForm(); });
-  formatAngka($('#fUnit')); formatAngka($('#fNominal')); formatAngka($('#aHarga'));
+  formatAngka($('#fUnit')); formatAngka($('#fNominal')); formatAngka($('#aHarga')); formatAngka($('#tTotal'));
+  $('#tPorsi').innerHTML = KELAS.map((k, i) => `<div class="f"><label for="tPorsi${i}">${k} (%)</label><input id="tPorsi${i}" type="number" inputmode="decimal" min="0" max="100" step="any" placeholder="0"></div>`).join('');
+  $('#tPorsi').addEventListener('input', jumlahPorsi);
+  $('#targetForm').onsubmit = simpanTarget;
   ['#fUnit', '#fNominal', '#fKode'].forEach((s) => $(s).addEventListener('input', bantu));
   $('#fKode').addEventListener('change', () => {
     const s = seri?.[$('#fKode').value.toUpperCase().replace(/[\s-]/g, '')];

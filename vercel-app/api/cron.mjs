@@ -5,7 +5,7 @@ import { same } from '../lib/auth.mjs';
 import { ambilPemilik, bukaDb } from '../lib/koneksi.mjs';
 import { semua } from '../lib/akun.mjs';
 import { perbaruiHarga, snapshot, buatSumber } from '../lib/perbarui.mjs';
-import { hargaYahoo, kursUsd, cariReksadana, dataPhei, dataDjppr } from '../lib/sumber.mjs';
+import { hargaYahoo, kursUsd, cariReksadana, riwayatReksadana, dataPhei, dataDjppr } from '../lib/sumber.mjs';
 
 async function cekSumber() {
   const uji = {
@@ -13,6 +13,7 @@ async function cekSumber() {
     'Yahoo QQQM': () => hargaYahoo('QQQM'),
     'Kurs USD/IDR': kursUsd,
     Pasardana: async () => (await cariReksadana('Majoris Pasar Uang'))[0],
+    'Riwayat NAB Pasardana': async () => ({ titik: (await riwayatReksadana('3519', '1mo')).titik.length }),
     PHEI: async () => { const p = await dataPhei(); return { tanggal: p.tanggal, seri: Object.keys(p.seri).length }; },
     DJPPR: async () => ({ seri: Object.keys(await dataDjppr()).length }),
   };

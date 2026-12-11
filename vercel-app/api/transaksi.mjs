@@ -3,7 +3,7 @@ import { wrap, json, readJson, galat } from '../lib/http.mjs';
 import { wajibLogin } from '../lib/sesi.mjs';
 import { bukaDb, ambilPemilik, folderUser } from '../lib/koneksi.mjs';
 import { folder, unggah } from '../lib/drive.mjs';
-import { validasiTransaksi, posisi, unitDipegang, gabungAset, toleransi, waktuJakarta } from '../lib/hitung.mjs';
+import { validasiTransaksi, validasiTarget, posisi, unitDipegang, gabungAset, toleransi, waktuJakarta } from '../lib/hitung.mjs';
 import { bacaFile } from '../lib/impor/index.mjs';
 import { perbaruiHarga } from '../lib/perbarui.mjs';
 
@@ -40,6 +40,7 @@ async function simpan(db, body, idLama) {
 
   if (!idLama) await db.tambahTransaksi([t]);
   else if (!await db.ubahTransaksi(t)) throw galat(404, 'Transaksi tidak ditemukan');
+  if (v.tipe === 'Dividen') return json(200, { ok: true, peringatan: '' });   // pemasukan tidak mengubah aset
 
   const aset = gabungAset(semua, data.aset);
   const a = aset.find((x) => x.kode === v.kode);
@@ -53,7 +54,10 @@ async function simpan(db, body, idLama) {
 
   // Transaksi sudah tersimpan; gagal ambil harga tidak boleh dianggap gagal simpan.
   let peringatan = '';
-  try { peringatan = (await perbaruiHarga(db, [v.kode])).failed[0] || ''; }
+  try {
+    const r = await perbaruiHarga(db, [v.kode]);
+    peringatan = r.failed[0] || (r.belum.length ? `${v.kode} belum ada di bursa. Cek kodenya kalau bukan saham IPO.` : '');
+  }
   catch (e) { console.error(e); peringatan = 'Harga belum bisa diambil'; }
   return json(200, { ok: true, peringatan });
 }
@@ -133,6 +137,14 @@ export const POST = wrap(async (req) => {
   if (body.aksi === 'ubah') {
     if (!body.id) throw galat(400, 'Baris ini diketik manual tanpa ID. Ubah langsung di spreadsheet.');
     return simpan(db, body, String(body.id));
+  }
+  if (body.aksi === 'target') {
+    const r = validasiTarget(body);
+    if (!r.ok) throw galat(400, r.error);
+    const { info } = await db.baca();
+    info.target = JSON.stringify(r.value);
+    await db.tulis('Info', Object.entries(info));
+    return json(200, { ok: true });
   }
   if (body.aksi === 'impor') return impor(db, body, user);
   if (body.aksi === 'hapus') {

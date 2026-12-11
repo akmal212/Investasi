@@ -4,11 +4,17 @@ import { cfg } from './env.mjs';
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 
+// Sekali gagal sambung dicoba sekali lagi; penyebab aslinya dicatat di log server.
 async function ambil(url, apa) {
   let r;
-  try { r = await fetch(url, { headers: { 'user-agent': UA, accept: 'application/json,text/html' }, signal: AbortSignal.timeout(25000) }); }
-  catch { throw new Error(apa + ' tidak bisa dihubungi'); }
-  if (!r.ok) throw new Error(apa + ' menolak (HTTP ' + r.status + ')');
+  for (let coba = 1; !r; coba++) {
+    try { r = await fetch(url, { headers: { 'user-agent': UA, accept: 'application/json,text/html' }, signal: AbortSignal.timeout(20000) }); }
+    catch (e) {
+      console.error(`${apa} gagal (percobaan ${coba}):`, e.name, e.cause?.code || e.cause?.message || e.message);
+      if (coba === 2) throw new Error(apa + ' tidak bisa dihubungi');
+    }
+  }
+  if (!r.ok) throw Object.assign(new Error(apa + ' menolak (HTTP ' + r.status + ')'), { kode: r.status });
   return r;
 }
 

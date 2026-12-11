@@ -96,6 +96,25 @@ export function validasiTransaksi(inp = {}) {
   };
 }
 
+const KELAS_TARGET = ['Saham', 'ETF', 'Reksa Dana', 'Obligasi'];
+
+// Target nilai total + porsi per jenis (persen). Semua boleh kosong; porsi yang diisi harus 100%.
+export function validasiTarget(inp = {}) {
+  const e = (error) => ({ ok: false, error });
+  const total = Number(inp.total) || 0;
+  if (total < 0 || total > 1e15) return e('Target nilai tidak valid');
+  if (inp.tanggal && !tanggalValid(inp.tanggal)) return e('Tanggal target tidak valid');
+  const porsi = {};
+  for (const k of KELAS_TARGET) {
+    const v = Number(inp.porsi?.[k]) || 0;
+    if (v < 0 || v > 100) return e('Persentase harus 0 sampai 100');
+    if (v) porsi[k] = v;
+  }
+  const jumlah = Object.values(porsi).reduce((a, b) => a + b, 0);
+  if (jumlah && Math.abs(jumlah - 100) > 0.01) return e(`Jumlah persentase harus 100% (sekarang ${+jumlah.toFixed(2)}%)`);
+  return { ok: true, value: { total, tanggal: String(inp.tanggal || ''), porsi } };
+}
+
 // Jumlah beli/jual per kode.
 export function posisi(transaksi) {
   const map = new Map();

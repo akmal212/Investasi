@@ -1,7 +1,7 @@
 // Grafik SVG: lilin (saham/ETF), garis (reksa dana, portofolio), dan grafik mini.
-import { $, num, api } from './ui.js';
+import { $, esc, num, rp, api, tersembunyi, WARNA } from './ui.js';
 
-const ringkas = (v) => Math.abs(v) >= 1e9 ? num(v / 1e9, 2) + 'M' : Math.abs(v) >= 1e6 ? num(v / 1e6, 2) + 'jt' : num(v, v < 1000 ? 2 : 0);
+export const ringkas = (v) => tersembunyi() ? '•••' : Math.abs(v) >= 1e9 ? num(v / 1e9, 2) + 'M' : Math.abs(v) >= 1e6 ? num(v / 1e6, 2) + 'jt' : num(v, v < 1000 ? 2 : 0);
 const hari = (t) => new Date(t).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: '2-digit' });
 
 // titik lilin: [t,o,h,l,c]; garis: [t,v] atau [t,v,pembanding]
@@ -67,8 +67,37 @@ export function mini(titik) {
   return `<svg viewBox="0 0 64 28" class="${v[v.length - 1] >= v[0] ? 'naik' : 'turun'}"><path d="${d}"/></svg>`;
 }
 
+// Donat alokasi. data = [{ nama, nilai }], teks tengah = jumlah.
+export function donat(data) {
+  const total = data.reduce((s, d) => s + d.nilai, 0);
+  if (!total) return '';
+  const R = 52, K = 2 * Math.PI * R, sela = data.filter((d) => d.nilai).length > 1 ? 2 : 0;
+  let jalan = 0;
+  const busur = data.filter((d) => d.nilai).map((d) => {
+    const p = d.nilai / total * K;
+    const c = `<circle r="${R}" cx="70" cy="70" style="stroke:${WARNA[d.nama]}" stroke-dasharray="${Math.max(p - sela, 0.5)} ${K}" stroke-dashoffset="${-jalan}"><title>${esc(d.nama)} ${(d.nilai / total * 100).toFixed(1)}%</title></circle>`;
+    jalan += p;
+    return c;
+  }).join('');
+  return `<svg class="donat" viewBox="0 0 140 140" role="img" aria-label="Alokasi aset"><g transform="rotate(-90 70 70)">${busur}</g>
+    <text x="70" y="68">${esc(tersembunyi() ? 'Rp •••' : 'Rp ' + ringkas(total))}</text><text x="70" y="86" class="kecil">total</text></svg>`;
+}
+
+// Batang per bulan. data = [{ bulan: 'YYYY-MM', nilai }]. Ketuk batang untuk melihat angkanya.
+export function batang(data, judul) {
+  const maks = Math.max(...data.map((d) => d.nilai));
+  const nama = (b, opsi) => new Date(b + '-15T12:00:00').toLocaleDateString('id-ID', opsi);
+  const total = data.reduce((s, d) => s + d.nilai, 0);
+  const awal = `${rp(total)} dalam 12 bulan`;
+  return `<div class="batang" role="group" aria-label="${esc(judul)}"><p class="ket" data-awal="${esc(awal)}">${esc(awal)}</p><div class="tiang">${data.map((d) => {
+    const teks = `${nama(d.bulan, { month: 'long', year: 'numeric' })}: ${rp(d.nilai)}`;
+    return `<button type="button" data-act="batang" data-teks="${esc(teks)}" title="${esc(teks)}" aria-label="${esc(teks)}"><i style="height:${maks ? Math.max(d.nilai / maks * 100, d.nilai ? 6 : 0) : 0}%"></i><small>${esc(nama(d.bulan, { month: 'narrow' }))}</small></button>`;
+  }).join('')}</div></div>`;
+}
+
 // ---- riwayat harga per aset (disimpan di memori + sessionStorage per hari) ----
-export const punyaGrafik = (a) => a.jenis === 'Saham ID' || a.jenis === 'Saham US' || a.jenis === 'ETF' || (a.jenis === 'Reksa Dana' && !!a.idSumber);
+export const belumDiBursa = (a) => a.sumberHarga === 'belum ada di bursa';
+export const punyaGrafik = (a) => !belumDiBursa(a) && (['Saham ID', 'Saham US', 'ETF'].includes(a.jenis) || (a.jenis === 'Reksa Dana' && !!a.idSumber));
 const memori = new Map();
 
 export function riwayat(a, rentang = '1mo') {

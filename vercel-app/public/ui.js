@@ -4,14 +4,22 @@ export const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 export const num = (n, d = 6) => Number(n).toLocaleString('id-ID', { maximumFractionDigits: d });
-export const rp = (n) => (n < 0 ? '-' : '') + 'Rp ' + Math.round(Math.abs(n)).toLocaleString('id-ID');
+// Mode "sembunyikan nominal" (untuk dibuka di tempat umum): semua rupiah lewat rp().
+let tutupNominal = false;
+try { tutupNominal = localStorage.getItem('inv_sembunyi') === '1'; } catch { }
+export const tersembunyi = () => tutupNominal;
+export function gantiSembunyi() {
+  tutupNominal = !tutupNominal;
+  try { localStorage.setItem('inv_sembunyi', tutupNominal ? '1' : '0'); } catch { }
+}
+export const rp = (n) => tutupNominal ? 'Rp ••••••' : (n < 0 ? '-' : '') + 'Rp ' + Math.round(Math.abs(n)).toLocaleString('id-ID');
 export const plus = (n) => (n >= 0 ? '+' : '') + rp(n);
 export const pct = (n) => (n >= 0 ? '+' : '') + (n * 100).toFixed(2).replace('.', ',') + '%';
 export const arah = (n) => n >= 0 ? 'naik' : 'turun';
 export const tgl = (s, opsi = { day: 'numeric', month: 'short', year: 'numeric' }) => s ? new Date(s + 'T12:00:00').toLocaleDateString('id-ID', opsi) : '';
 export const hargaText = (n, satuan) => satuan === '% par' ? num(n, 4) + '%' : satuan === 'USD' ? '$' + num(n, 4) : 'Rp ' + num(n, 4);
 export const isObligasi = (jenis) => jenis === 'Obligasi FR' || jenis === 'SBN Ritel';
-export const WARNA = { 'Saham': '#f59e0b', 'ETF': '#06b6d4', 'Reksa Dana': '#10b981', 'Obligasi': '#6314f0', 'Lainnya': '#94a3b8' };
+export const WARNA = { 'Saham': 'var(--k-saham)', 'ETF': 'var(--k-etf)', 'Reksa Dana': 'var(--k-rd)', 'Obligasi': 'var(--k-obligasi)', 'Lainnya': '#94a3b8' };
 
 const P = {
   beranda: '<path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4v-5H9v5H5a1 1 0 0 1-1-1z"/>',
@@ -20,6 +28,9 @@ const P = {
   lain: '<path d="M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z"/>',
   jual: '<path d="M7 17 17 7M9 7h8v8"/>',
   beli: '<path d="M12 5v14M5 12h14"/>',
+  mata: '<path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.5"/>',
+  mataTutup: '<path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6zM4 4l16 16"/>',
+  cari: '<circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/>',
   impor: '<path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/>',
   segar: '<path d="M20 11a8 8 0 0 0-14.9-3M4 4v4h4M4 13a8 8 0 0 0 14.9 3M20 20v-4h-4"/>',
   kembali: '<path d="M19 12H5m6-6-6 6 6 6"/>',
